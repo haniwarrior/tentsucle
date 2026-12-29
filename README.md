@@ -16,7 +16,7 @@
 
 ## Nostr 対応
 
-ブラウザで直接開いたときだけ有効になる。iframe 埋め込み（Muse の Space など）では Nostr 関連 UI も通信も出ない。
+公開ドメイン（tentsucle.haniwar.com、ローカル開発では localhost）をブラウザで直接開いたときだけ、`assets/nostr-config.js` と `assets/nostr.js` が読み込まれて有効になる。iframe 埋め込みでは読み込まれない。Muse の Space 版にはこの2ファイルを同梱していないため、Space 内では外部ストレージ連携そのものが存在せず、Nostr 関連 UI も通信も出ない（Space 版へ同期するときは2ファイルを戻さないこと）。
 
 - ログインはボタン操作時だけ。署名手段は NIP-07 拡張機能と [Nosskey](https://nosskey.app)（iframe 連携、NIP-07 互換 API）。
 - ハイスコアを kind:30078（`d` タグ: `tentsucle:highscore`、平文 JSON）に保存する。記録項目はスコア・消したペア数・最大連鎖・到達レベル・プレイ時間・達成日時・ゲームのバージョン。
@@ -29,7 +29,7 @@
 `assets/nostr-config.js` が単独の設定ファイル。
 
 - `enabled: false` にすると Nostr 対応そのものを無効化できる。
-- URL パラメータ `?nostr=1` / `?nostr=0` で一時的に上書きできる（iframe 内でも `?nostr=1` なら有効になる）。
+- URL パラメータ `?nostr=0` で公開ドメインでも一時的に無効化できる。公開ドメイン以外で有効化する上書きはない。
 - デフォルトリレー、Nosskey の URL、`d` タグ、投稿に入れる URL・ハッシュタグもここで変えられる。
 
 ### デプロイ時の注意（Cloudflare Pages / Workers）

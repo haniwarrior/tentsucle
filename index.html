@@ -730,10 +730,44 @@
       <div class="visually-hidden" id="announcer" aria-live="polite"></div>
     </main>
 
-    <!-- Nostr 対応。設定は assets/nostr-config.js、本体は assets/nostr.js。
-         iframe 埋め込み（Space）では無効になり、UI も通信も出ない。 -->
-    <script src="assets/nostr-config.js"></script>
-    <script src="assets/nostr.js"></script>
+    <!-- Nostr 対応は公開ドメイン（とローカル開発）で直接開いたときだけ、
+         assets/nostr-config.js と assets/nostr.js を読み込んで有効になる。
+         Muse の Space 版にはこの2ファイルを同梱していないので、Space 内では
+         外部ストレージ連携（リレーへの記録・投稿、Nosskey 連携）そのものが
+         存在せず、UI も通信も出ない。iframe 埋め込みでも読み込まない。
+         ?nostr=0 で公開ドメインでも一時的に無効化できる。 -->
+    <script>
+      (function () {
+        "use strict";
+        var host = (window.location.hostname || "").toLowerCase();
+        var allowedHosts = ["tentsucle.haniwar.com", "localhost", "127.0.0.1"];
+        if (allowedHosts.indexOf(host) === -1) return;
+        try {
+          if (window.self !== window.top) return; // iframe 埋め込みでは無効
+        } catch (e) {
+          return;
+        }
+        var param = null;
+        try {
+          param = new URLSearchParams(window.location.search).get("nostr");
+        } catch (e) { /* ignore */ }
+        if (param === "0") return;
+        function load(src, next) {
+          var s = document.createElement("script");
+          s.src = src;
+          s.onload = next;
+          s.onerror = function () { /* 読めなければ Nostr 無しで遊べる */ };
+          document.body.appendChild(s);
+        }
+        load("assets/nostr-config.js", function () {
+          load("assets/nostr.js", function () {
+            if (typeof window.__tentsucleAttachNostr === "function") {
+              window.__tentsucleAttachNostr();
+            }
+          });
+        });
+      })();
+    </script>
     <script>
       (function () {
         "use strict";
@@ -1000,11 +1034,31 @@
         }
 
         /* ---------- Nostr UI (assets/nostr.js) ----------
-           Rendered only when the Nostr module is present and enabled, i.e.
-           in a browser tab opened directly. In the Space (iframe) the
-           module reports disabled and none of this appears. */
-        var nostr = window.TentsucleNostr || null;
+           Rendered only when the Nostr module is present and enabled. The
+           module is loaded asynchronously and only on the public domain
+           (see the loader above), so it attaches after the game has
+           started; in the Space it is never loaded and none of this
+           appears. */
+        var nostr = null;
         function nostrEnabled() { return !!(nostr && nostr.enabled); }
+        function attachNostr() {
+          if (nostr || !window.TentsucleNostr || !window.TentsucleNostr.enabled) return;
+          nostr = window.TentsucleNostr;
+          // Re-render the visible overlay whenever login / fetch / send
+          // state changes. No getPublicKey or network happens here:
+          // everything starts from a button press.
+          nostr.onChange = function () {
+            if (overlayKind === "ready" || overlayKind === "over") {
+              showOverlay(overlayKind);
+            }
+          };
+          var howtoNostrEl = document.getElementById("howto-nostr");
+          if (howtoNostrEl) howtoNostrEl.hidden = false;
+          if (overlayKind === "ready" || overlayKind === "over") {
+            showOverlay(overlayKind);
+          }
+        }
+        window.__tentsucleAttachNostr = attachNostr;
 
         function escapeHtml(text) {
           return String(text)
@@ -1639,18 +1693,9 @@
         });
 
         /* ---------- init ---------- */
-        if (nostrEnabled()) {
-          // Re-render the visible overlay whenever login / fetch / send
-          // state changes. No getPublicKey or network happens here:
-          // everything starts from a button press.
-          nostr.onChange = function () {
-            if (overlayKind === "ready" || overlayKind === "over") {
-              showOverlay(overlayKind);
-            }
-          };
-          var howtoNostrEl = document.getElementById("howto-nostr");
-          if (howtoNostrEl) howtoNostrEl.hidden = false;
-        }
+        // In case the module somehow loaded before the game script; the
+        // usual path is the loader calling __tentsucleAttachNostr later.
+        attachNostr();
         nextPair = randomPair();
         updateHud();
         syncTiles();
