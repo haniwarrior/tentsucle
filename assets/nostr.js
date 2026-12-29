@@ -1,8 +1,10 @@
 /*
  * テンつくる Nostr 対応
  *
- * - ブラウザで直接開いたときだけ有効。iframe 埋め込み（Muse の Space など）
- *   では無効になり、UI も通信も一切出ない。
+ * - 公開サイト（allowedHosts のドメイン）をブラウザで直接開いたときだけ
+ *   有効。Muse の Space は iframe 埋め込みとは限らずトップレベルで開かれる
+ *   ことがあるため、iframe 判定だけでは足りない。ドメインが一致しない
+ *   場所（Space など）では無効になり、UI も通信も一切出ない。
  * - 有効・無効は assets/nostr-config.js の enabled で切り替え、
  *   URL パラメータ ?nostr=1 / ?nostr=0 で上書きできる。
  * - ログインはボタン操作時だけ。ページ読み込み時に getPublicKey は呼ばない。
@@ -20,6 +22,9 @@
 
   var DEFAULTS = {
     enabled: true,
+    // Nostr を有効にするドメイン（公開サイトとローカル開発用）。
+    // ここに無いドメイン（Muse の Space など）では無効になる。
+    allowedHosts: ["tentsucle.haniwar.com", "localhost", "127.0.0.1"],
     relays: [
       "wss://relay.nostr.band",
       "wss://yabu.me",
@@ -50,6 +55,16 @@
       if (window.self !== window.top) return false; // iframe 埋め込みでは無効
     } catch (e) {
       return false;
+    }
+    // Space はトップレベルで開かれることがあるので、公開ドメイン以外では
+    // 無効にする（?nostr=1 の上書きは上で処理済み）。
+    var hosts = config.allowedHosts;
+    if (hosts && hosts.length) {
+      var host = (window.location.hostname || "").toLowerCase();
+      var allowed = hosts.some(function (h) {
+        return String(h).toLowerCase() === host;
+      });
+      if (!allowed) return false;
     }
     return true;
   }
