@@ -44,8 +44,12 @@ index.html                  ゲーム本体
 assets/nostr-config.js      Nostr 設定（有効・無効の切り替えはここ）
 assets/nostr.js             Nostr 対応（ログイン・リレー通信・記録・投稿）
 assets/manifest.webmanifest PWA manifest
-assets/icon.svg             アイコン（favicon / PWA / apple-touch 共用）
-assets/icon-maskable.svg    アイコン（PWA maskable、セーフゾーン内配置）
+assets/icon.svg             アイコン原本（favicon 用 SVG）
+assets/icon-maskable.svg    アイコン原本（maskable、セーフゾーン内配置）
+assets/icon-192.png         PWA アイコン 192px（SVG だけだと PWA / iOS で表示されない）
+assets/icon-512.png         PWA アイコン 512px
+assets/icon-maskable-512.png PWA maskable アイコン 512px
+assets/apple-touch-icon.png iOS ホーム画面用 180px
 _headers                    Cloudflare 用ヘッダ（Permissions-Policy）
 ```
 
