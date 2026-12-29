@@ -1,0 +1,2 @@
+/*
+  Permissions-Policy: publickey-credentials-get=(self "https://nosskey.app"), publickey-credentials-create=(self "https://nosskey.app")

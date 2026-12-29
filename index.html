@@ -1,0 +1,1653 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="上下左右で合わせて10にする落ちものパズル。ブラウザ版ではNostrでハイスコア記録とスコア投稿ができるよ。" />
+    <meta name="theme-color" content="#1f1d55" />
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="apple-touch-icon" href="assets/icon.svg" />
+    <link rel="manifest" href="assets/manifest.webmanifest" />
+    <title>テンつくる</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      button { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #e9ebf5;
+        --bg-dot: rgba(76, 63, 160, 0.10);
+        --panel: #ffffff;
+        --panel-2: #f2f3fa;
+        --ink: #23243a;
+        --muted: #666a86;
+        --line: #d6d9ea;
+        --accent: #6c4fd8;
+        --accent-ink: #ffffff;
+        --accent-soft: #e6e0fb;
+        --shadow: 0 14px 34px rgba(35, 32, 84, 0.16);
+        --btn-shadow: 0 3px 0 rgba(35, 32, 84, 0.16);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #10121f;
+          --bg-dot: rgba(167, 156, 255, 0.09);
+          --panel: #1b1e30;
+          --panel-2: #232740;
+          --ink: #eceefc;
+          --muted: #a3a8c8;
+          --line: #343a5e;
+          --accent: #8b74f0;
+          --accent-ink: #ffffff;
+          --accent-soft: #2d2760;
+          --shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+          --btn-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+        background-color: var(--bg);
+        background-image: radial-gradient(var(--bg-dot) 1.6px, transparent 1.7px);
+        background-size: 22px 22px;
+        color: var(--ink);
+        -webkit-tap-highlight-color: transparent;
+        /* Rapid taps and thumb drags during play must not select HUD text
+           (score, level, ...) or pop the iOS long-press callout. The
+           how-to modal re-enables selection below. */
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      .wrap {
+        min-height: 100dvh;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 14px 10px 18px;
+      }
+      .game {
+        width: fit-content;
+        max-width: calc(100vw - 20px);
+      }
+      .play-row {
+        display: flex;
+        gap: 12px;
+        align-items: stretch;
+        justify-content: center;
+      }
+
+      /* ---------- board ---------- */
+      .board {
+        position: relative;
+        flex: none;
+        /* height cap leaves room for the controls below the board, so
+           board + controls fit one screen without scrolling */
+        width: min(340px, calc(100vw - 144px), calc((100dvh - 224px) * 8 / 14));
+        aspect-ratio: 8 / 14;
+        border-radius: 18px;
+        background:
+          linear-gradient(rgba(255,255,255,0.055) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255,255,255,0.055) 1px, transparent 1px),
+          linear-gradient(180deg, #20233f 0%, #171a2e 70%, #141728 100%);
+        background-size: calc(100% / 8) calc(100% / 14), calc(100% / 8) calc(100% / 14), 100% 100%;
+        box-shadow: var(--shadow), inset 0 0 0 2px rgba(255,255,255,0.07);
+        overflow: hidden;
+        container-type: inline-size;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .board.danger { box-shadow: var(--shadow), inset 0 0 0 2px rgba(255,255,255,0.07), inset 0 26px 30px -18px rgba(244, 63, 94, 0.85); }
+      .spawn-zone {
+        position: absolute;
+        left: 37.5%;
+        top: 0;
+        width: 25%;
+        height: calc(100% / 14);
+        border: 1.5px dashed rgba(255,255,255,0.28);
+        border-top: none;
+        border-radius: 0 0 8px 8px;
+        pointer-events: none;
+      }
+      .tile {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 12.5%;
+        height: calc(100% / 14);
+        padding: 2px;
+        /* glide time follows the fall interval (set on the board at spawn)
+           so fast pieces do not lag behind their logical position */
+        transition: transform var(--fall-trans, 70ms) linear;
+        will-change: transform;
+        pointer-events: none;
+      }
+      .board.settling .tile { transition-duration: 0.26s; transition-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+      .tile-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 24%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 7.6cqw;
+        line-height: 1;
+        background: linear-gradient(160deg, var(--c1), var(--c2));
+        color: var(--tc);
+        box-shadow: inset 0 -3px 0 rgba(0,0,0,0.18), inset 0 2px 0 rgba(255,255,255,0.35), 0 2px 5px rgba(0,0,0,0.35);
+        text-shadow: 0 1px 0 rgba(0,0,0,0.12);
+      }
+      .tile.active .tile-inner {
+        box-shadow: inset 0 -3px 0 rgba(0,0,0,0.18), inset 0 2px 0 rgba(255,255,255,0.35),
+          0 0 0 2px rgba(255,255,255,0.9), 0 4px 10px rgba(0,0,0,0.45);
+      }
+      .tile.clearing .tile-inner { animation: clear-pop 0.32s ease-in forwards; }
+      @keyframes clear-pop {
+        0% { transform: scale(1); filter: brightness(1.7); }
+        45% { transform: scale(1.18); filter: brightness(2.1); }
+        100% { transform: scale(0.2); opacity: 0; filter: brightness(2.4); }
+      }
+      .ghost { z-index: 0; }
+      .tile:not(.ghost) { z-index: 1; }
+      .ghost .tile-inner {
+        background: transparent;
+        border: 2px dashed rgba(255,255,255,0.45);
+        color: rgba(255,255,255,0.55);
+        box-shadow: none;
+        text-shadow: none;
+      }
+      .ghost.will-clear .tile-inner {
+        border: 2px solid #ffd94d;
+        color: #ffd94d;
+        background: rgba(255, 217, 77, 0.14);
+        box-shadow: 0 0 12px rgba(255, 217, 77, 0.75);
+        animation: ghost-glow 0.55s ease-in-out infinite alternate;
+      }
+      @keyframes ghost-glow {
+        from { box-shadow: 0 0 5px rgba(255, 217, 77, 0.45); }
+        to { box-shadow: 0 0 16px rgba(255, 217, 77, 0.95); }
+      }
+      /* number colours: complements (sum 10) share a hue family */
+      .n1 { --c1: #bae6fd; --c2: #7dd3fc; --tc: #0c2d48; }
+      .n9 { --c1: #3b82f6; --c2: #1d4ed8; --tc: #ffffff; }
+      .n2 { --c1: #ddd6fe; --c2: #c4b5fd; --tc: #2e1065; }
+      .n8 { --c1: #8b5cf6; --c2: #6d28d9; --tc: #ffffff; }
+      .n3 { --c1: #fecdd3; --c2: #fda4af; --tc: #4c0519; }
+      .n7 { --c1: #f43f5e; --c2: #be123c; --tc: #ffffff; }
+      .n4 { --c1: #fed7aa; --c2: #fdba74; --tc: #431407; }
+      .n6 { --c1: #f97316; --c2: #c2410c; --tc: #ffffff; }
+      .n5 { --c1: #fef08a; --c2: #facc15; --tc: #422006; }
+
+      #popup-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+      .popup {
+        position: absolute;
+        left: 50%;
+        top: 38%;
+        transform: translate(-50%, -50%);
+        font-weight: 800;
+        font-size: 9cqw;
+        color: #ffd94d;
+        text-shadow: 0 2px 0 rgba(0,0,0,0.45), 0 0 18px rgba(255, 180, 0, 0.55);
+        white-space: nowrap;
+        animation: popup-rise 0.95s ease-out forwards;
+      }
+      .popup.chain { color: #7dd3fc; text-shadow: 0 2px 0 rgba(0,0,0,0.45), 0 0 18px rgba(56, 189, 248, 0.6); }
+      @keyframes popup-rise {
+        0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
+        18% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+        30% { transform: translate(-50%, -55%) scale(1); }
+        75% { opacity: 1; }
+        100% { opacity: 0; transform: translate(-50%, -110%) scale(1); }
+      }
+
+      .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: safe center;
+        gap: 12px;
+        padding: 20px 16px;
+        text-align: center;
+        background: rgba(13, 15, 30, 0.74);
+        backdrop-filter: blur(3px);
+        -webkit-backdrop-filter: blur(3px);
+        color: #f2f3ff;
+        /* the Nostr box can make the ready / game-over overlay taller than
+           a short board; scroll inside the overlay instead of clipping */
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .overlay.hidden { display: none; }
+      .overlay h2 { margin: 0; font-size: clamp(22px, 8cqw, 32px); font-weight: 800; line-height: 1.3; }
+      .overlay p { margin: 0; font-size: 14px; line-height: 1.7; color: #c9cdf0; }
+      .overlay .final-score { font-size: 40px; font-weight: 800; line-height: 1.1; color: #ffd94d; font-variant-numeric: tabular-nums; }
+      .overlay .final-stats { font-size: 13px; color: #c9cdf0; line-height: 1.8; }
+      .big-btn {
+        font-family: inherit;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--accent-ink);
+        background: linear-gradient(180deg, #7d63e8, #5d43c9);
+        border: none;
+        border-radius: 999px;
+        padding: 13px 34px;
+        cursor: pointer;
+        box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 10px 22px rgba(93, 67, 201, 0.45);
+        min-height: 50px;
+      }
+      .big-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
+      /* secondary action on an overlay (restart while paused): quieter than
+         the primary button so it is not tapped by mistake */
+      .overlay-btn-sub {
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 800;
+        color: #dfe2ff;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.38);
+        border-radius: 999px;
+        padding: 10px 30px;
+        cursor: pointer;
+        min-height: 46px;
+      }
+      .overlay-btn-sub:active { transform: translateY(2px); background: rgba(255, 255, 255, 0.16); }
+
+      /* ---------- Nostr (browser only; never rendered in the Space) ---------- */
+      .nostr-box {
+        width: 100%;
+        max-width: 300px;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
+        padding-top: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .nostr-title { font-size: 12px; font-weight: 800; letter-spacing: 0.18em; color: #aab0e8; }
+      .nostr-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+      .nostr-btn {
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 800;
+        color: #dfe2ff;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.38);
+        border-radius: 999px;
+        padding: 9px 16px;
+        cursor: pointer;
+        min-height: 42px;
+      }
+      .nostr-btn:active { transform: translateY(1px); background: rgba(255, 255, 255, 0.16); }
+      .nostr-btn.primary {
+        color: #ffffff;
+        background: linear-gradient(180deg, #7d63e8, #5d43c9);
+        border-color: transparent;
+        box-shadow: 0 3px 0 rgba(0,0,0,0.35);
+      }
+      .nostr-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+      .nostr-note { font-size: 12px; line-height: 1.6; color: #aab0e8; }
+      .nostr-line { font-size: 14px; line-height: 1.6; color: #e6e8ff; }
+      .nostr-line strong { color: #ffd94d; font-variant-numeric: tabular-nums; }
+      .nostr-high { font-size: 17px; font-weight: 800; color: #ffd94d; }
+      .nostr-account {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
+        color: #aab0e8;
+        font-variant-numeric: tabular-nums;
+      }
+      .nostr-link-btn {
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 800;
+        color: #c9cdf0;
+        background: none;
+        border: none;
+        padding: 4px 2px;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        min-height: 0;
+      }
+      .nostr-status { font-size: 12.5px; line-height: 1.65; color: #c9cdf0; }
+      .nostr-status.success { color: #8be9c0; }
+      .nostr-status.error { color: #ffb3c2; }
+      .nostr-status a { color: #ffd94d; font-weight: 800; }
+
+      /* Nosskey signing iframe: fixed overlay above everything, shown and
+         hidden by the iframe's own visibility messages (assets/nostr.js) */
+      .nosskey-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        pointer-events: none;
+        background: transparent;
+      }
+      .nosskey-overlay.visible {
+        pointer-events: auto;
+        background: rgba(0, 0, 0, 0.45);
+      }
+      .nosskey-overlay iframe {
+        width: min(420px, 100%);
+        height: min(560px, 90dvh);
+        border: 0;
+        border-radius: 12px;
+        pointer-events: auto;
+      }
+
+      /* ---------- side panel ---------- */
+      .side {
+        flex: none;
+        width: clamp(112px, 24vw, 176px);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 10px 12px;
+        box-shadow: var(--shadow);
+      }
+      .panel .label {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .next-tiles { display: flex; gap: 6px; }
+      .mini-tile {
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 23px;
+        line-height: 1;
+        background: linear-gradient(160deg, var(--c1), var(--c2));
+        color: var(--tc);
+        box-shadow: inset 0 -3px 0 rgba(0,0,0,0.18), inset 0 2px 0 rgba(255,255,255,0.35);
+      }
+      @media (max-width: 420px) {
+        .mini-tile { width: 34px; height: 34px; font-size: 20px; border-radius: 9px; }
+        .panel { padding: 8px 10px; border-radius: 14px; }
+      }
+      .score-value {
+        font-size: clamp(22px, 6vw, 30px);
+        font-weight: 800;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+      .level-row { display: flex; align-items: baseline; gap: 6px; }
+      .level-value { font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .level-bar {
+        height: 7px;
+        border-radius: 999px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        overflow: hidden;
+        margin-top: 7px;
+      }
+      .level-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #38bdf8, var(--accent));
+        transition: width 0.3s ease;
+      }
+      .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 6px; }
+      .stat .label { margin-bottom: 2px; letter-spacing: 0.05em; }
+      .stat .value { font-size: 19px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+      .stat .value small { font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 2px; }
+      /* Pause sits alone at full side-panel width, lifted up into the empty
+         space above where the pause/restart pair used to be, so a thumb
+         reaching for the controls below does not hit it by mistake.
+         Restart lives inside the pause overlay instead. */
+      .side-btns { display: flex; margin-top: auto; margin-bottom: clamp(40px, 8dvh, 72px); }
+      .side-btn {
+        flex: 1;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--ink);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 9px 4px;
+        cursor: pointer;
+        box-shadow: var(--btn-shadow);
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+      }
+      .side-btn:active { transform: translateY(2px); box-shadow: none; }
+      .side-btn svg { width: 16px; height: 16px; flex: none; }
+      .level-note { font-size: 12px; color: var(--muted); font-weight: 700; }
+      @media (max-width: 560px) {
+        .level-note { display: none; }
+        .stat .label { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
+        .stat .value { font-size: 17px; white-space: nowrap; }
+        .side-btn {
+          font-size: 13px;
+          white-space: nowrap;
+          padding: 12px 4px;
+          min-height: 52px;
+        }
+      }
+
+      /* ---------- controls ---------- */
+      /* Two thumb rows: [left] [rotate] [right] / (empty) [fast] [drop].
+         The four main controls get full-size cells; hard drop sits in the
+         far corner, a little narrower and set apart from "fast" so a thumb
+         aiming for the centre button does not land on it by mistake. */
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .ctl-btn {
+        font-family: inherit;
+        color: var(--ink);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 10px 2px 8px;
+        cursor: pointer;
+        box-shadow: var(--btn-shadow);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 68px;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #btn-left { grid-column: 1; grid-row: 1; }
+      #btn-rotate { grid-column: 2; grid-row: 1; }
+      #btn-right { grid-column: 3; grid-row: 1; }
+      #btn-down { grid-column: 2; grid-row: 2; }
+      #btn-drop {
+        grid-column: 3;
+        grid-row: 2;
+        justify-self: end;
+        width: calc(100% - 16px);
+      }
+      .ctl-btn svg { width: 28px; height: 28px; }
+      .ctl-btn .cap { font-size: 12px; font-weight: 800; color: var(--muted); }
+      .ctl-btn:active, .ctl-btn.pressed { transform: translateY(2px); box-shadow: none; background: var(--accent-soft); }
+      .ctl-btn.drop { background: linear-gradient(180deg, #7d63e8, #5d43c9); color: #fff; border-color: transparent; }
+      .ctl-btn.drop .cap { color: rgba(255,255,255,0.85); }
+      .ctl-btn.drop:active, .ctl-btn.drop.pressed { background: linear-gradient(180deg, #6c53d6, #4f38b4); }
+
+      /* ---------- how-to modal ---------- */
+      /* The rules live in a modal opened from the ready / paused overlays,
+         so nothing below the controls makes the play screen scroll. */
+      body.modal-open { overflow: hidden; }
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 14px calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: rgba(13, 15, 30, 0.62);
+        backdrop-filter: blur(3px);
+        -webkit-backdrop-filter: blur(3px);
+      }
+      .modal-backdrop.hidden { display: none; }
+      .rules {
+        width: min(560px, 100%);
+        max-height: 100%;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 13px 16px 12px;
+        box-shadow: var(--shadow);
+        font-size: 13.5px;
+        line-height: 1.75;
+        animation: modal-in 0.18s ease-out;
+        /* the one place text stays selectable: it is only open while the
+           game is not running */
+        user-select: text;
+        -webkit-user-select: text;
+        -webkit-touch-callout: default;
+      }
+      .rules * {
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      @keyframes modal-in {
+        from { opacity: 0; transform: translateY(8px) scale(0.98); }
+        to { opacity: 1; transform: none; }
+      }
+      .rules-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .rules h2 { margin: 0; font-size: 15px; font-weight: 800; }
+      .rules-close {
+        flex: none;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--ink);
+        background: var(--accent-soft);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 7px 18px;
+        cursor: pointer;
+      }
+      .rules-close:active { transform: translateY(1px); }
+      .rules ul { margin: 0; padding-left: 1.25em; }
+      .rules li::marker { color: var(--accent); }
+      .pairs-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 2px; }
+      .pair-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 9px 3px 4px;
+        font-size: 12px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+      }
+      .pair-chip .dot {
+        width: 17px; height: 17px; border-radius: 5px;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 11px; line-height: 1;
+        background: linear-gradient(160deg, var(--c1), var(--c2));
+        color: var(--tc);
+      }
+      .keys-line { margin-top: 9px; font-size: 12px; color: var(--muted); line-height: 1.9; }
+      kbd {
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 800;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 5px;
+        padding: 1px 6px;
+        color: var(--ink);
+      }
+      .visually-hidden {
+        position: absolute; width: 1px; height: 1px;
+        overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tile, .ghost { transition: none; }
+        .popup, .ghost.will-clear .tile-inner { animation-duration: 0.01s; }
+        .tile.clearing .tile-inner { animation-duration: 0.05s; }
+        .rules { animation-duration: 0.01s; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="game" aria-label="テンつくる">
+        <div class="play-row">
+          <div class="board" id="board" aria-label="盤面。8列14行">
+            <div class="spawn-zone" aria-hidden="true"></div>
+            <div id="ghost-layer" aria-hidden="true"></div>
+            <div id="tile-layer" aria-hidden="true"></div>
+            <div id="popup-layer" aria-hidden="true"></div>
+            <div class="overlay" id="overlay"></div>
+          </div>
+
+          <aside class="side">
+            <div class="panel">
+              <div class="label">つぎ</div>
+              <div class="next-tiles" id="next-tiles" aria-label="次のペア"></div>
+            </div>
+            <div class="panel">
+              <div class="label">スコア</div>
+              <div class="score-value" id="score">0</div>
+            </div>
+            <div class="panel">
+              <div class="label">レベル</div>
+              <div class="level-row">
+                <span class="level-value" id="level">1</span>
+                <span class="level-note">落下が速くなるよ</span>
+              </div>
+              <div class="level-bar"><div class="level-fill" id="level-fill"></div></div>
+            </div>
+            <div class="panel">
+              <div class="stat-grid">
+                <div class="stat">
+                  <div class="label">消したペア</div>
+                  <div class="value"><span id="pairs">0</span><small>組</small></div>
+                </div>
+                <div class="stat">
+                  <div class="label">最大連鎖</div>
+                  <div class="value"><span id="max-chain">0</span><small>連鎖</small></div>
+                </div>
+              </div>
+            </div>
+            <div class="side-btns">
+              <button type="button" class="side-btn" id="pause-btn" aria-label="一時停止">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>
+                <span id="pause-label">一時停止</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+
+        <div class="controls" role="group" aria-label="操作ボタン">
+          <button type="button" class="ctl-btn" id="btn-left" aria-label="左へ移動">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            <span class="cap">左</span>
+          </button>
+          <button type="button" class="ctl-btn" id="btn-rotate" aria-label="回転">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20.5 3v4.5H16"/></svg>
+            <span class="cap">回転</span>
+          </button>
+          <button type="button" class="ctl-btn" id="btn-right" aria-label="右へ移動">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            <span class="cap">右</span>
+          </button>
+          <button type="button" class="ctl-btn" id="btn-down" aria-label="速く落とす">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l7 7 7-7"/></svg>
+            <span class="cap">速く</span>
+          </button>
+          <button type="button" class="ctl-btn drop" id="btn-drop" aria-label="一気に落とす">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M6 10l6 6 6-6"/><path d="M5 21h14"/></svg>
+            <span class="cap">落とす</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="modal-backdrop hidden" id="howto-backdrop">
+        <section class="rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+          <div class="rules-head">
+            <h2 id="rules-title">遊び方</h2>
+            <button type="button" class="rules-close" id="howto-close">とじる</button>
+          </div>
+          <ul>
+            <li>1〜9の数字ペアが落ちてくるよ。<strong>上下左右の隣と合わせて10</strong>になると、その組み合わせの数字が消える。組み合わせが重なったら、関わる数字は全部消えるよ（例: 4の下に6、その右に4なら3つとも消える）。</li>
+            <li>着地すると数字はばらばらになって、それぞれ下まで落ちる。消えたあと上から落ちてきて、また10になると<strong>連鎖</strong>！</li>
+            <li>回転は、出てきたときに右側にある数字を中心に回るよ。縦の状態で回る側だけふさがっていたら、ペア全体が反対側へ1マスずれて回る。左右どちらもふさがっていたら、上下が入れ替わる。積み上がるほど、上の方の数字と合わせて10になる数字が出やすくなるよ。</li>
+            <li>同じ色の系統同士が、合わせて10になる組み合わせだよ。点線の着地先が金色に光ったら、そこに落とすと消える合図。</li>
+            <li>上まで積み上がって新しいペアが出せなくなったら終了。消すほどレベルが上がって落下が速くなるけど、レベル11・21・31…ではいったんレベル5・15・25相当の速さに戻るよ。最高速は、出現してから一番下まで0.1秒。着地してから固定されるまでの猶予は、速くなっても変わらないよ。</li>
+            <li id="howto-nostr" hidden>Nostrでログイン（NIP-07拡張機能かNosskey）すると、ハイスコアをkind:30078に記録したり、ゲームオーバー後にスコアをkind:1で投稿したりできるよ。ログインしていない間は記録されないよ。</li>
+          </ul>
+          <div class="pairs-line" aria-label="合わせて10になる組み合わせ">
+            <span class="pair-chip"><span class="dot n1">1</span>+<span class="dot n9">9</span></span>
+            <span class="pair-chip"><span class="dot n2">2</span>+<span class="dot n8">8</span></span>
+            <span class="pair-chip"><span class="dot n3">3</span>+<span class="dot n7">7</span></span>
+            <span class="pair-chip"><span class="dot n4">4</span>+<span class="dot n6">6</span></span>
+            <span class="pair-chip"><span class="dot n5">5</span>+<span class="dot n5">5</span></span>
+          </div>
+          <p class="keys-line">
+            キーボード: <kbd>←</kbd><kbd>→</kbd> 移動 / <kbd>↑</kbd>・<kbd>X</kbd> 回転 /
+            <kbd>↓</kbd> 速く落とす / <kbd>Space</kbd> 一気に落とす / <kbd>P</kbd> 一時停止
+          </p>
+        </section>
+      </div>
+      <div class="visually-hidden" id="announcer" aria-live="polite"></div>
+    </main>
+
+    <!-- Nostr 対応。設定は assets/nostr-config.js、本体は assets/nostr.js。
+         iframe 埋め込み（Space）では無効になり、UI も通信も出ない。 -->
+    <script src="assets/nostr-config.js"></script>
+    <script src="assets/nostr.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        var GAME_VERSION = "1.0.0";
+        var COLS = 8;
+        var ROWS = 14;
+        var DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // B relative to A: right, below, left, above. B is the right tile at spawn and the rotation pivot; A orbits it.
+        var PAIRS_PER_LEVEL = 8;
+        var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        var boardEl = document.getElementById("board");
+        var tileLayer = document.getElementById("tile-layer");
+        var ghostLayer = document.getElementById("ghost-layer");
+        var popupLayer = document.getElementById("popup-layer");
+        var overlayEl = document.getElementById("overlay");
+        var scoreEl = document.getElementById("score");
+        var levelEl = document.getElementById("level");
+        var levelFillEl = document.getElementById("level-fill");
+        var pairsEl = document.getElementById("pairs");
+        var maxChainEl = document.getElementById("max-chain");
+        var nextTilesEl = document.getElementById("next-tiles");
+        var announcerEl = document.getElementById("announcer");
+        var pauseLabelEl = document.getElementById("pause-label");
+        var howtoBackdropEl = document.getElementById("howto-backdrop");
+        var howtoCloseEl = document.getElementById("howto-close");
+        var howtoReturnFocusEl = null;
+
+        var state = "ready"; // ready | playing | resolving | paused | over
+        var grid = [];
+        var settled = [];
+        var active = null; // {a, b, dir}
+        var nextPair = [1, 9];
+        var score = 0;
+        var pairsCleared = 0;
+        var maxChain = 0;
+        var softDrop = false;
+        var nextFallAt = 0;
+        var groundedSince = null;
+        var lockResets = 0;
+        var pendingPause = false;
+        var generation = 0;
+        var nextId = 1;
+        var tileEls = {}; // id -> element
+        // Play time for the Nostr record/post: accumulated while playing,
+        // paused time does not count.
+        var playAccumMs = 0;
+        var playStartedAt = null;
+        var lastResult = null; // set at game over
+        var lastResultSaved = false;
+        var lastResultPosted = false;
+        var overlayKind = null; // "ready" | "paused" | "over" | null
+
+        function emptyGrid() {
+          var g = [];
+          for (var r = 0; r < ROWS; r++) {
+            var row = [];
+            for (var c = 0; c < COLS; c++) row.push(null);
+            g.push(row);
+          }
+          return g;
+        }
+        grid = emptyGrid();
+
+        // Spawn weights for values 1..9. The higher the stack, the more the
+        // draw favours values that make 10 with the tiles piled near the top
+        // (lots of 9s up there -> 1s come more often), so a tall stack stays
+        // clearable. Near the bottom the draw is uniform; the bias ramps in
+        // as the stack grows past 3 rows and reaches full strength at 10.
+        function valueWeights() {
+          var weights = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+          if (settled.length === 0) return weights;
+          var topRow = ROWS;
+          var columnTop = {};
+          settled.forEach(function (t) {
+            if (t.r < topRow) topRow = t.r;
+            if (columnTop[t.c] === undefined || t.r < columnTop[t.c]) columnTop[t.c] = t.r;
+          });
+          var strength = Math.min(1, Math.max(0, (ROWS - topRow - 3) / 7));
+          if (strength <= 0) return weights;
+          // Score each value by how much of it sits in the stack's upper
+          // rows; higher tiles and exposed column tops count for more.
+          var score = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+          settled.forEach(function (t) {
+            var depth = t.r - topRow;
+            if (depth > 5) return;
+            var prominence = 1 - 0.12 * depth;
+            if (columnTop[t.c] === t.r) prominence *= 1.5;
+            score[t.value] += prominence;
+          });
+          var mean = 0;
+          for (var v = 1; v <= 9; v++) mean += score[v];
+          mean /= 9;
+          if (mean <= 0) return weights;
+          for (v = 1; v <= 9; v++) {
+            // Boost by how over-represented the complement (10 - v) is up
+            // top relative to average, clamped so nothing starves or floods.
+            var ratio = score[10 - v] / mean;
+            weights[v] = Math.min(3, Math.max(0.35, 1 + 0.65 * strength * (ratio - 1)));
+          }
+          return weights;
+        }
+        function randomValue(weights) {
+          var total = 0;
+          for (var v = 1; v <= 9; v++) total += weights[v];
+          var pick = Math.random() * total;
+          for (v = 1; v <= 9; v++) {
+            pick -= weights[v];
+            if (pick < 0) return v;
+          }
+          return 9;
+        }
+        function randomPair() {
+          var weights = valueWeights();
+          return [randomValue(weights), randomValue(weights)];
+        }
+        function level() { return 1 + Math.floor(pairsCleared / PAIRS_PER_LEVEL); }
+        // Fall speed, as an effective "speed level" rather than the level
+        // itself. Levels 1-10 climb speed levels 1-10; reaching level 11
+        // drops back to speed level 5, level 21 to 15, level 31 to 25, and
+        // so on. Within each 10-level cycle after the first the speed climbs
+        // 1.5 speed levels per level, so by the end of a cycle it is faster
+        // than the next cycle's reset point and the drop is a real breather,
+        // while the reset point itself keeps rising. The interval shrinks
+        // 15% per speed level from 760ms, floored at 100/13 ms: 13 steps
+        // from spawn (row 0) to the bottom (row 13) then take 0.1s, the
+        // maximum speed. Lock delay after landing is separate and unchanged.
+        function speedLevel(lv) {
+          if (lv <= 10) return lv;
+          var cycle = Math.floor((lv - 11) / 10);
+          var within = (lv - 11) % 10;
+          return 5 + cycle * 10 + within * 1.5;
+        }
+        function fallInterval() {
+          return Math.max(100 / 13, 760 * Math.pow(0.85, speedLevel(level()) - 1));
+        }
+
+        function later(ms, fn) {
+          var gen = generation;
+          setTimeout(function () { if (gen === generation) fn(); }, reducedMotion ? Math.min(ms, 60) : ms);
+        }
+
+        function announce(text) { announcerEl.textContent = text; }
+
+        /* ---------- rendering ---------- */
+        function makeTileEl(tile, isGhost) {
+          var el = document.createElement("div");
+          el.className = "tile" + (isGhost ? " ghost" : "");
+          var inner = document.createElement("div");
+          inner.className = "tile-inner n" + tile.value;
+          inner.textContent = String(tile.value);
+          el.appendChild(inner);
+          el.style.transform = "translate(" + tile.c * 100 + "%," + tile.r * 100 + "%)";
+          return el;
+        }
+
+        function syncTiles() {
+          var seen = {};
+          var all = settled.slice();
+          if (active) { all.push(active.a); all.push(active.b); }
+          for (var i = 0; i < all.length; i++) {
+            var t = all[i];
+            seen[t.id] = true;
+            var el = tileEls[t.id];
+            if (!el) {
+              el = makeTileEl(t, false);
+              tileEls[t.id] = el;
+              tileLayer.appendChild(el);
+            }
+            el.style.transform = "translate(" + t.c * 100 + "%," + t.r * 100 + "%)";
+            var isActive = active && (t === active.a || t === active.b);
+            el.classList.toggle("active", !!isActive);
+            el.classList.toggle("clearing", !!t.clearing);
+          }
+          for (var id in tileEls) {
+            if (!seen[id]) {
+              tileEls[id].remove();
+              delete tileEls[id];
+            }
+          }
+          syncGhost();
+          var danger = false;
+          for (var j = 0; j < settled.length; j++) {
+            if (settled[j].r <= 2) { danger = true; break; }
+          }
+          boardEl.classList.toggle("danger", danger);
+        }
+
+        function ghostPositions() {
+          if (!active) return [];
+          var occ = grid.map(function (row) { return row.map(function (cell) { return !!cell; }); });
+          var cells = [active.a, active.b].slice().sort(function (x, y) { return y.r - x.r; });
+          var result = [];
+          cells.forEach(function (cell) {
+            var r = cell.r;
+            while (r + 1 < ROWS && !occ[r + 1][cell.c]) r++;
+            occ[r][cell.c] = true;
+            result.push({ value: cell.value, r: r, c: cell.c });
+          });
+          return result;
+        }
+
+        var ghostEls = [];
+        function syncGhost() {
+          var ghosts = state === "playing" ? ghostPositions() : [];
+          // hide ghost tiles that already sit at their landing spot
+          ghosts = ghosts.filter(function (g) {
+            return !(active && ((g.r === active.a.r && g.c === active.a.c) ||
+                                 (g.r === active.b.r && g.c === active.b.c)));
+          });
+          while (ghostEls.length < ghosts.length) {
+            var el = makeTileEl({ value: 1, r: 0, c: 0 }, true);
+            ghostLayer.appendChild(el);
+            ghostEls.push(el);
+          }
+          ghostEls.forEach(function (el, i) {
+            if (i >= ghosts.length) { el.style.display = "none"; return; }
+            var g = ghosts[i];
+            el.style.display = "";
+            el.style.transform = "translate(" + g.c * 100 + "%," + g.r * 100 + "%)";
+            var inner = el.firstChild;
+            inner.className = "tile-inner n" + g.value;
+            inner.textContent = String(g.value);
+            // will this landing spot clear? check neighbours in all four
+            // directions, both settled tiles and the partner's landing spot
+            var willClear = false;
+            [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
+              var nr = g.r + d[0];
+              var nc = g.c + d[1];
+              if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
+              var neighbour = grid[nr][nc];
+              if (neighbour && neighbour.value + g.value === 10) willClear = true;
+              ghosts.forEach(function (other) {
+                if (other !== g && other.r === nr && other.c === nc && other.value + g.value === 10) {
+                  willClear = true;
+                }
+              });
+            });
+            el.classList.toggle("will-clear", willClear);
+          });
+        }
+
+        function popup(text, isChain) {
+          var el = document.createElement("div");
+          el.className = "popup" + (isChain ? " chain" : "");
+          el.textContent = text;
+          popupLayer.appendChild(el);
+          setTimeout(function () { el.remove(); }, 1000);
+        }
+
+        function updateHud() {
+          scoreEl.textContent = score.toLocaleString("ja-JP");
+          levelEl.textContent = String(level());
+          levelFillEl.style.width = ((pairsCleared % PAIRS_PER_LEVEL) / PAIRS_PER_LEVEL * 100) + "%";
+          pairsEl.textContent = String(pairsCleared);
+          maxChainEl.textContent = String(maxChain);
+          nextTilesEl.innerHTML = "";
+          nextPair.forEach(function (v) {
+            var d = document.createElement("div");
+            d.className = "mini-tile n" + v;
+            d.textContent = String(v);
+            nextTilesEl.appendChild(d);
+          });
+          pauseLabelEl.textContent = state === "paused" ? "再開" : "一時停止";
+        }
+
+        /* ---------- Nostr UI (assets/nostr.js) ----------
+           Rendered only when the Nostr module is present and enabled, i.e.
+           in a browser tab opened directly. In the Space (iframe) the
+           module reports disabled and none of this appears. */
+        var nostr = window.TentsucleNostr || null;
+        function nostrEnabled() { return !!(nostr && nostr.enabled); }
+
+        function escapeHtml(text) {
+          return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function nostrStatusHtml() {
+          if (nostr.busy) {
+            return '<div class="nostr-status" aria-live="polite">' +
+              escapeHtml(nostr.busy) + "</div>";
+          }
+          if (!nostr.status) return "";
+          var html = '<div class="nostr-status ' + nostr.status.kind +
+            '" aria-live="polite">' + escapeHtml(nostr.status.text);
+          if (nostr.status.link) {
+            html += ' <a href="' + escapeHtml(nostr.status.link.href) +
+              '" target="_blank" rel="noopener noreferrer">' +
+              escapeHtml(nostr.status.link.label) + "</a>";
+          }
+          return html + "</div>";
+        }
+
+        function nostrLoginHtml(note) {
+          var disabled = nostr.busy ? " disabled" : "";
+          return '<div class="nostr-box">' +
+            '<div class="nostr-title">NOSTR</div>' +
+            '<div class="nostr-btns">' +
+            '<button type="button" class="nostr-btn" id="nostr-login-nip07"' + disabled +
+            ">拡張機能でログイン</button>" +
+            '<button type="button" class="nostr-btn" id="nostr-login-nosskey"' + disabled +
+            ">Nosskeyでログイン</button>" +
+            "</div>" +
+            '<div class="nostr-note">' + note + "</div>" +
+            nostrStatusHtml() +
+            "</div>";
+        }
+
+        function nostrAccountHtml() {
+          var methodLabel = nostr.session.method === "nosskey" ? "Nosskey" : "拡張機能";
+          return '<div class="nostr-account"><span>' +
+            escapeHtml(nostr.session.npubShort) + "（" + methodLabel + "）</span>" +
+            '<button type="button" class="nostr-link-btn" id="nostr-logout">ログアウト</button></div>';
+        }
+
+        function nostrBoxHtml(kind) {
+          if (!nostrEnabled()) return "";
+          if (!nostr.session) {
+            return nostrLoginHtml(kind === "over"
+              ? "ログインすると、このスコアを投稿できるよ"
+              : "ログインするとハイスコアを記録・投稿できるよ");
+          }
+          var disabled = nostr.busy ? " disabled" : "";
+          var html = '<div class="nostr-box">';
+          if (kind === "ready") {
+            if (nostr.highScore) {
+              html += '<div class="nostr-line">ハイスコア <strong>' +
+                nostr.highScore.score.toLocaleString("ja-JP") + "</strong> 点</div>";
+            } else if (nostr.highScoreError) {
+              html += '<div class="nostr-line">ハイスコアを取得できなかった ' +
+                '<button type="button" class="nostr-link-btn" id="nostr-refetch"' +
+                disabled + ">再取得</button></div>";
+            } else if (nostr.highScore === null) {
+              html += '<div class="nostr-line">ハイスコアはまだ記録されていないよ</div>';
+            }
+          } else if (kind === "over" && lastResult) {
+            var isHigh = nostr.isHighScore(lastResult.score);
+            var postIsHigh = lastResultSaved || isHigh === true;
+            if (postIsHigh) html += '<div class="nostr-high">ハイスコア更新！</div>';
+            html += '<div class="nostr-line">プレイ時間 ' +
+              nostr.formatPlayTime(lastResult.playTimeSec) + "</div>";
+            if (nostr.highScoreError) {
+              html += '<div class="nostr-line">ハイスコアを取得できなかった ' +
+                '<button type="button" class="nostr-link-btn" id="nostr-refetch"' +
+                disabled + ">再取得</button></div>";
+            }
+            html += '<div class="nostr-btns">';
+            if (isHigh === true && !lastResultSaved) {
+              html += '<button type="button" class="nostr-btn primary" id="nostr-save"' +
+                disabled + ">ハイスコアを記録</button>";
+            }
+            if (!lastResultPosted) {
+              html += '<button type="button" class="nostr-btn' +
+                (isHigh === true && !lastResultSaved ? "" : " primary") +
+                '" id="nostr-post"' + disabled + ">スコアを投稿</button>";
+            }
+            html += "</div>";
+          }
+          html += nostrAccountHtml();
+          html += nostrStatusHtml();
+          html += "</div>";
+          return html;
+        }
+
+        function bindNostrButtons() {
+          if (!nostrEnabled()) return;
+          function on(id, fn) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener("click", function () { el.blur(); fn(); });
+          }
+          on("nostr-login-nip07", function () { nostr.login("nip07"); });
+          on("nostr-login-nosskey", function () { nostr.login("nosskey"); });
+          on("nostr-logout", function () { nostr.logout(); });
+          on("nostr-refetch", function () { nostr.refetchHighScore(); });
+          on("nostr-save", function () {
+            nostr.saveHighScore(lastResult).then(function (ok) {
+              if (ok) {
+                lastResultSaved = true;
+                if (overlayKind) showOverlay(overlayKind);
+              }
+            });
+          });
+          on("nostr-post", function () {
+            var postIsHigh = lastResultSaved ||
+              nostr.isHighScore(lastResult.score) === true;
+            nostr.postScore(lastResult, postIsHigh).then(function (ok) {
+              if (ok) {
+                lastResultPosted = true;
+                if (overlayKind) showOverlay(overlayKind);
+              }
+            });
+          });
+        }
+
+        function showOverlay(kind) {
+          overlayKind = kind;
+          overlayEl.classList.remove("hidden");
+          if (kind === "ready") {
+            overlayEl.innerHTML =
+              "<h2>テンつくる</h2>" +
+              "<p>上下左右で合わせて10！<br>落ちてくる数字ペアを並べて、<br>隣同士の合計を10にして消そう。</p>" +
+              '<button type="button" class="big-btn" id="overlay-btn">スタート</button>' +
+              '<button type="button" class="overlay-btn-sub" id="overlay-howto-btn">遊び方</button>' +
+              nostrBoxHtml("ready");
+          } else if (kind === "paused") {
+            overlayEl.innerHTML =
+              "<h2>一時停止中</h2>" +
+              '<button type="button" class="big-btn" id="overlay-btn">つづける</button>' +
+              '<button type="button" class="overlay-btn-sub" id="overlay-howto-btn">遊び方</button>' +
+              '<button type="button" class="overlay-btn-sub" id="overlay-restart-btn" aria-label="最初からやり直す">やり直し</button>';
+          } else if (kind === "over") {
+            overlayEl.innerHTML =
+              "<h2>ゲームオーバー</h2>" +
+              '<div class="final-score">' + score.toLocaleString("ja-JP") + "</div>" +
+              '<div class="final-stats">消したペア ' + pairsCleared + "組 ・ 最大連鎖 " + maxChain +
+              "連鎖 ・ レベル " + level() + "</div>" +
+              '<button type="button" class="big-btn" id="overlay-btn">もう一度遊ぶ</button>' +
+              nostrBoxHtml("over");
+          }
+          var btn = document.getElementById("overlay-btn");
+          if (btn) {
+            btn.addEventListener("click", function () {
+              btn.blur();
+              if (kind === "paused") resumeGame();
+              else startGame();
+            });
+          }
+          var howtoBtn = document.getElementById("overlay-howto-btn");
+          if (howtoBtn) {
+            howtoBtn.addEventListener("click", function () { openHowto(howtoBtn); });
+          }
+          var restartBtn = document.getElementById("overlay-restart-btn");
+          if (restartBtn) {
+            restartBtn.addEventListener("click", function () {
+              restartBtn.blur();
+              startGame();
+            });
+          }
+          bindNostrButtons();
+        }
+        function hideOverlay() {
+          overlayKind = null;
+          overlayEl.classList.add("hidden");
+          overlayEl.innerHTML = "";
+        }
+
+        /* The how-to modal opens only from the ready / paused overlays, so
+           the game underneath is never running while it is up; closing it
+           returns to that same overlay. */
+        function howtoOpen() {
+          return !howtoBackdropEl.classList.contains("hidden");
+        }
+        function openHowto(openerEl) {
+          howtoReturnFocusEl = openerEl || null;
+          howtoBackdropEl.classList.remove("hidden");
+          document.body.classList.add("modal-open");
+          howtoCloseEl.focus();
+        }
+        function closeHowto() {
+          if (!howtoOpen()) return;
+          howtoBackdropEl.classList.add("hidden");
+          document.body.classList.remove("modal-open");
+          if (howtoReturnFocusEl && document.contains(howtoReturnFocusEl)) {
+            howtoReturnFocusEl.focus();
+          }
+          howtoReturnFocusEl = null;
+        }
+
+        /* ---------- game logic ---------- */
+        function canPlace(ar, ac, dir) {
+          var br = ar + DIRS[dir][0];
+          var bc = ac + DIRS[dir][1];
+          if (ar < 0 || ar >= ROWS || ac < 0 || ac >= COLS) return false;
+          if (br < 0 || br >= ROWS || bc < 0 || bc >= COLS) return false;
+          return !grid[ar][ac] && !grid[br][bc];
+        }
+        function setActivePos(ar, ac, dir) {
+          active.dir = dir;
+          active.a.r = ar; active.a.c = ac;
+          active.b.r = ar + DIRS[dir][0];
+          active.b.c = ac + DIRS[dir][1];
+        }
+        function grounded() {
+          return active && !canPlace(active.a.r + 1, active.a.c, active.dir);
+        }
+        function afterPlayerMove() {
+          if (grounded()) {
+            if (lockResets < 12) {
+              groundedSince = performance.now();
+              lockResets++;
+            }
+          } else {
+            groundedSince = null;
+          }
+          syncTiles();
+        }
+
+        function move(dc) {
+          if (state !== "playing" || !active) return;
+          if (canPlace(active.a.r, active.a.c + dc, active.dir)) {
+            setActivePos(active.a.r, active.a.c + dc, active.dir);
+            afterPlayerMove();
+          }
+        }
+        function rotate() {
+          if (state !== "playing" || !active) return;
+          // A orbits clockwise around B, the tile that spawned on the right;
+          // B stays put unless a fallback below has to move the pair.
+          var newDir = (active.dir + 1) % 4;
+          var ar = active.b.r - DIRS[newDir][0];
+          var ac = active.b.c - DIRS[newDir][1];
+          if (canPlace(ar, ac, newDir)) {
+            setActivePos(ar, ac, newDir);
+            afterPlayerMove();
+            return;
+          }
+          if (active.dir % 2 === 1) {
+            // Vertical pair rotating to horizontal: A swings to one side of
+            // B (the top tile moves right, or the bottom tile moves left).
+            // If that side is blocked but the other side is open, shift the
+            // whole pair one cell away from the blockage so the rotation
+            // still lands in the same orientation: A ends up in B's old
+            // cell and B steps aside. If both sides are blocked, swap the
+            // pair top-to-bottom in place (always fits: same two cells).
+            var kick = newDir === 2 ? -1 : 1;
+            if (canPlace(ar, ac + kick, newDir)) {
+              setActivePos(ar, ac + kick, newDir);
+            } else {
+              setActivePos(active.b.r, active.b.c, (active.dir + 2) % 4);
+            }
+            afterPlayerMove();
+            return;
+          }
+          // Horizontal pair rotating to vertical but the cell beyond B is
+          // blocked (the ceiling at spawn, or the floor/stack below): shift
+          // the whole pair one cell away from the blockage so the rotation
+          // still lands in B's column.
+          var shift = newDir === 1 ? 1 : -1;
+          if (canPlace(ar + shift, ac, newDir)) {
+            setActivePos(ar + shift, ac, newDir);
+            afterPlayerMove();
+          }
+        }
+        function stepDown() {
+          if (canPlace(active.a.r + 1, active.a.c, active.dir)) {
+            setActivePos(active.a.r + 1, active.a.c, active.dir);
+            groundedSince = null;
+            lockResets = 0;
+            syncTiles();
+            return true;
+          }
+          return false;
+        }
+        function hardDrop() {
+          if (state !== "playing" || !active) return;
+          var dist = 0;
+          while (canPlace(active.a.r + 1, active.a.c, active.dir)) {
+            setActivePos(active.a.r + 1, active.a.c, active.dir);
+            dist++;
+          }
+          score += dist * 2;
+          updateHud();
+          syncTiles();
+          lockPair();
+        }
+
+        function lockPair() {
+          if (!active) return;
+          state = "resolving";
+          settled.push(active.a);
+          settled.push(active.b);
+          grid[active.a.r][active.a.c] = active.a;
+          grid[active.b.r][active.b.c] = active.b;
+          active = null;
+          groundedSince = null;
+          syncTiles();
+          later(110, function () { applyGravity(1); });
+        }
+
+        function applyGravity(chain) {
+          var maxDist = 0;
+          for (var c = 0; c < COLS; c++) {
+            var column = settled
+              .filter(function (t) { return t.c === c; })
+              .sort(function (x, y) { return y.r - x.r; });
+            column.forEach(function (t, i) {
+              var target = ROWS - 1 - i;
+              if (target - t.r > maxDist) maxDist = target - t.r;
+              t.r = target;
+            });
+          }
+          grid = emptyGrid();
+          settled.forEach(function (t) { grid[t.r][t.c] = t; });
+          boardEl.classList.add("settling");
+          syncTiles();
+          var wait = maxDist === 0 ? 60 : Math.min(400, 150 + maxDist * 30);
+          later(wait, function () {
+            boardEl.classList.remove("settling");
+            resolveClears(chain);
+          });
+        }
+
+        function findClears() {
+          // Every horizontally or vertically adjacent pair summing to 10
+          // counts at once; a tile in several pairs still clears only once,
+          // so e.g. 4 over "6 4" clears all three tiles (two pairs).
+          var markedById = {};
+          var pairCount = 0;
+          for (var r = 0; r < ROWS; r++) {
+            for (var c = 0; c < COLS; c++) {
+              var tile = grid[r][c];
+              if (!tile) continue;
+              // right and below neighbours cover every adjacent pair once
+              var neighbours = [
+                c + 1 < COLS ? grid[r][c + 1] : null,
+                r + 1 < ROWS ? grid[r + 1][c] : null
+              ];
+              neighbours.forEach(function (other) {
+                if (other && tile.value + other.value === 10) {
+                  pairCount++;
+                  markedById[tile.id] = tile;
+                  markedById[other.id] = other;
+                }
+              });
+            }
+          }
+          var marked = Object.keys(markedById).map(function (id) { return markedById[id]; });
+          return { tiles: marked, pairCount: pairCount };
+        }
+
+        function resolveClears(chain) {
+          var found = findClears();
+          var marked = found.tiles;
+          if (marked.length === 0) {
+            spawnNext();
+            return;
+          }
+          var pairCount = found.pairCount;
+          var points = pairCount * 100 * chain + (pairCount - 1) * 50 * chain;
+          var levelBefore = level();
+          score += points;
+          pairsCleared += pairCount;
+          if (chain > maxChain) maxChain = chain;
+          marked.forEach(function (t) { t.clearing = true; });
+          syncTiles();
+          updateHud();
+          if (chain >= 2) {
+            popup(chain + "連鎖 +" + points, true);
+            announce(chain + "連鎖。" + points + "点獲得。");
+          } else {
+            popup("+" + points, false);
+            announce(pairCount + "組消えた。" + points + "点獲得。");
+          }
+          if (level() > levelBefore) {
+            // Levels 11, 21, 31... ease the fall speed back a step instead
+            // of raising it, so say so rather than "faster".
+            var eased = speedLevel(level()) < speedLevel(levelBefore);
+            later(450, function () {
+              popup("レベル " + level() + "！", true);
+              announce(
+                "レベル" + level() + "になった。" +
+                (eased ? "落下速度が少し戻るよ。" : "落下が速くなるよ。")
+              );
+            });
+          }
+          later(340, function () {
+            var removeIds = {};
+            marked.forEach(function (t) { removeIds[t.id] = true; });
+            settled = settled.filter(function (t) { return !removeIds[t.id]; });
+            grid = emptyGrid();
+            settled.forEach(function (t) { grid[t.r][t.c] = t; });
+            syncTiles();
+            applyGravity(chain + 1);
+          });
+        }
+
+        function spawnNext() {
+          var pair = nextPair;
+          nextPair = randomPair();
+          updateHud();
+          if (grid[0][3] || grid[0][4]) {
+            state = "over";
+            active = null;
+            if (playStartedAt !== null) {
+              playAccumMs += performance.now() - playStartedAt;
+              playStartedAt = null;
+            }
+            lastResult = {
+              score: score,
+              pairs: pairsCleared,
+              maxChain: maxChain,
+              level: level(),
+              playTimeSec: Math.round(playAccumMs / 1000),
+              version: GAME_VERSION
+            };
+            lastResultSaved = false;
+            lastResultPosted = false;
+            syncTiles();
+            updateHud();
+            showOverlay("over");
+            announce("ゲームオーバー。スコアは" + score + "点。");
+            return;
+          }
+          active = {
+            a: { id: nextId++, value: pair[0], r: 0, c: 3 },
+            b: { id: nextId++, value: pair[1], r: 0, c: 4 },
+            dir: 0
+          };
+          state = "playing";
+          groundedSince = null;
+          lockResets = 0;
+          nextFallAt = performance.now() + fallInterval();
+          boardEl.style.setProperty(
+            "--fall-trans",
+            Math.min(70, Math.max(16, fallInterval())) + "ms"
+          );
+          syncTiles();
+          if (pendingPause) {
+            pendingPause = false;
+            pauseGame();
+          }
+        }
+
+        function startGame() {
+          generation++;
+          grid = emptyGrid();
+          settled = [];
+          active = null;
+          score = 0;
+          pairsCleared = 0;
+          maxChain = 0;
+          softDrop = false;
+          pendingPause = false;
+          playAccumMs = 0;
+          playStartedAt = performance.now();
+          lastResult = null;
+          lastResultSaved = false;
+          lastResultPosted = false;
+          boardEl.classList.remove("settling");
+          popupLayer.innerHTML = "";
+          nextPair = randomPair();
+          hideOverlay();
+          syncTiles();
+          spawnNext();
+          updateHud();
+          announce("ゲームスタート。");
+        }
+
+        function pauseGame() {
+          if (state === "resolving") { pendingPause = true; return; }
+          if (state !== "playing") return;
+          state = "paused";
+          softDrop = false;
+          if (playStartedAt !== null) {
+            playAccumMs += performance.now() - playStartedAt;
+            playStartedAt = null;
+          }
+          syncTiles();
+          updateHud();
+          showOverlay("paused");
+        }
+        function resumeGame() {
+          if (state !== "paused") return;
+          state = "playing";
+          playStartedAt = performance.now();
+          hideOverlay();
+          groundedSince = null;
+          nextFallAt = performance.now() + fallInterval();
+          syncTiles();
+          updateHud();
+        }
+        function togglePause() {
+          if (state === "paused") resumeGame();
+          else pauseGame();
+        }
+
+        /* ---------- main loop ---------- */
+        function loop(now) {
+          if (state === "playing" && active) {
+            // At high speed the interval (down to ~7.7ms) is shorter than a
+            // frame, so take every step that is due, not just one per frame;
+            // otherwise the 0.1s spawn-to-bottom maximum could not happen.
+            // Soft drop only speeds things up while it beats natural fall.
+            var natural = fallInterval();
+            var interval = softDrop ? Math.min(38, natural) : natural;
+            while (now >= nextFallAt) {
+              if (stepDown()) {
+                if (softDrop && natural > 38) { score += 1; updateHud(); }
+                nextFallAt += interval;
+              } else {
+                // Landed: the lock delay (450ms, 90ms while soft-dropping)
+                // does not shrink with fall speed.
+                if (groundedSince === null) {
+                  groundedSince = now;
+                } else if (now - groundedSince >= (softDrop ? 90 : 450)) {
+                  lockPair();
+                }
+                break;
+              }
+            }
+          }
+          requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+
+        /* ---------- input ---------- */
+        // Belt and braces for webviews that ignore user-select: never start
+        // a text selection outside the how-to modal.
+        document.addEventListener("selectstart", function (e) {
+          if (!e.target.closest || !e.target.closest(".rules")) e.preventDefault();
+        });
+
+        function setSoft(on) {
+          softDrop = on;
+          if (on && state === "playing") {
+            nextFallAt = Math.min(nextFallAt, performance.now() + 10);
+          }
+        }
+
+        document.addEventListener("keydown", function (e) {
+          var key = e.key;
+          if (howtoOpen()) {
+            if (key === "Escape") closeHowto();
+            return;
+          }
+          if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].indexOf(key) !== -1) {
+            e.preventDefault();
+          }
+          if (state === "ready" || state === "over") {
+            // Enter/Space on a focused Nostr button activates that button,
+            // not the game start.
+            if (e.target && e.target.closest && e.target.closest(".nostr-box")) return;
+            if (key === "Enter" || key === " ") startGame();
+            return;
+          }
+          if (key === "p" || key === "P" || key === "Escape") { togglePause(); return; }
+          if (state !== "playing") return;
+          if (key === "ArrowLeft" || key === "a") move(-1);
+          else if (key === "ArrowRight" || key === "d") move(1);
+          else if (key === "ArrowUp" || key === "x" || key === "X" || key === "w") rotate();
+          else if (key === "ArrowDown" || key === "s") { if (!e.repeat) setSoft(true); }
+          else if (key === " ") { if (!e.repeat) hardDrop(); }
+        });
+        document.addEventListener("keyup", function (e) {
+          if (e.key === "ArrowDown" || e.key === "s") setSoft(false);
+        });
+
+        function bindHold(el, action, repeat) {
+          var delayTimer = null;
+          var repeatTimer = null;
+          function clearTimers() {
+            if (delayTimer) clearTimeout(delayTimer);
+            if (repeatTimer) clearInterval(repeatTimer);
+            delayTimer = repeatTimer = null;
+            el.classList.remove("pressed");
+          }
+          el.addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            el.classList.add("pressed");
+            action(true);
+            if (repeat) {
+              delayTimer = setTimeout(function () {
+                repeatTimer = setInterval(function () { action(false); }, 75);
+              }, 230);
+            }
+          });
+          ["pointerup", "pointercancel", "pointerleave", "contextmenu"].forEach(function (type) {
+            el.addEventListener(type, function (e) {
+              if (type === "contextmenu") e.preventDefault();
+              clearTimers();
+              if (el.id === "btn-down") setSoft(false);
+            });
+          });
+          el.addEventListener("click", function (e) {
+            // keyboard activation (Enter on focused button) has detail 0
+            if (e.detail === 0) {
+              if (el.id === "btn-down") { setSoft(true); setTimeout(function () { setSoft(false); }, 250); }
+              else action(true);
+            }
+            el.blur();
+          });
+        }
+
+        bindHold(document.getElementById("btn-left"), function () { move(-1); }, true);
+        bindHold(document.getElementById("btn-right"), function () { move(1); }, true);
+        bindHold(document.getElementById("btn-rotate"), function () { rotate(); }, false);
+        bindHold(document.getElementById("btn-down"), function (first) { if (first) setSoft(true); }, false);
+        bindHold(document.getElementById("btn-drop"), function () { hardDrop(); }, false);
+
+        howtoCloseEl.addEventListener("click", closeHowto);
+        howtoBackdropEl.addEventListener("click", function (e) {
+          if (e.target === howtoBackdropEl) closeHowto();
+        });
+        document.getElementById("pause-btn").addEventListener("click", function (e) {
+          togglePause();
+          e.currentTarget.blur();
+        });
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden && (state === "playing" || state === "resolving")) pauseGame();
+        });
+
+        /* ---------- init ---------- */
+        if (nostrEnabled()) {
+          // Re-render the visible overlay whenever login / fetch / send
+          // state changes. No getPublicKey or network happens here:
+          // everything starts from a button press.
+          nostr.onChange = function () {
+            if (overlayKind === "ready" || overlayKind === "over") {
+              showOverlay(overlayKind);
+            }
+          };
+          var howtoNostrEl = document.getElementById("howto-nostr");
+          if (howtoNostrEl) howtoNostrEl.hidden = false;
+        }
+        nextPair = randomPair();
+        updateHud();
+        syncTiles();
+        showOverlay("ready");
+      })();
+    </script>
+  </body>
+</html>
