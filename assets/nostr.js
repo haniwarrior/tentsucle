@@ -6,13 +6,25 @@
  *   ことがあるため、iframe 判定だけでは足りない。ドメインが一致しない
  *   場所（Space など）では無効になり、UI も通信も一切出ない。
  * - 有効・無効は assets/nostr-config.js の enabled で切り替え、
- *   URL パラメータ ?nostr=1 / ?nostr=0 で上書きできる。
+ *   URL パラメータ ?nostr=0 で一時的に無効化できる（有効化の上書きはない）。
+ *   このファイル自体も、index.html のローダーが公開ドメイン（と
+ *   ローカル開発）で直接開かれたときだけ読み込む。Muse の Space 版には
+ *   同梱されていないので、Space 内ではこのコード自体が存在しない。
  * - ログインはボタン操作時だけ。ページ読み込み時に getPublicKey は呼ばない。
  * - 署名手段は NIP-07 拡張機能と Nosskey（nosskey.app の iframe 連携、
  *   NIP-07 互換 API）。Nosskey は公式クライアント（nosskey-iframe）が
  *   npm 前提のため、ビルド無しで使えるよう同じ postMessage プロトコルを
  *   ここに最小限実装している。
  * - ハイスコアは kind:30078（平文 JSON）、スコア投稿は kind:1。
+ * - ランキングは、デフォルトリレー群から kind:30078 の
+ *   d タグが tentsucle:highscore のものを集め、pubkey ごとに最新1件を
+ *   残してスコア降順に並べる。上位の kind:0 も取得して名前と
+ *   アイコンを表示する。ログインは不要（公開データの読み取りだけ）。
+ * - 記録にはゲームのバージョンが入っている。難易度変更でバージョンが
+ *   上がったら、ランキングでは旧バージョンの記録を除外し、自分の
+ *   ハイスコアも旧バージョンのものは「まだ記録なし」として扱う
+ *   （次に記録すると同じ d タグで上書きされる）。現行バージョンは
+ *   ゲーム側が setGameVersion() で渡す。
  * - リレーは kind:10002 → 署名手段の getRelays() → デフォルトの順。
  *   反応のないリレーは待たずに無視し、次回通信時に再試行する。
  *   送信の成功判定は、どれか1件でも OK が返れば成功。
@@ -34,6 +46,7 @@
     ],
     nosskeyUrl: "https://nosskey.app/#/iframe",
     highScoreDTag: "tentsucle:highscore",
+    rankingLimit: 10,
     siteUrl: "https://tentsucle.haniwar.com",
     hashtag: "テンつくる"
   };
@@ -49,7 +62,6 @@
       param = new URLSearchParams(window.location.search).get("nostr");
     } catch (e) { /* ignore */ }
     if (param === "0") return false;
-    if (param === "1") return true;
     if (config.enabled === false) return false;
     try {
       if (window.self !== window.top) return false; // iframe 埋め込みでは無効
@@ -57,7 +69,7 @@
       return false;
     }
     // Space はトップレベルで開かれることがあるので、公開ドメイン以外では
-    // 無効にする（?nostr=1 の上書きは上で処理済み）。
+    // 無効にする。
     var hosts = config.allowedHosts;
     if (hosts && hosts.length) {
       var host = (window.location.hostname || "").toLowerCase();
@@ -72,8 +84,9 @@
   var api = {
     enabled: computeEnabled(),
     session: null,      // { method: "nip07" | "nosskey", pubkey, npubShort }
-    highScore: undefined, // undefined: 未取得 / null: 記録なし / object: 記録
+    highScore: undefined, // undefined: 未取得 / null: 記録なし（旧バージョン含む） / object: 記録
     highScoreError: false,
+    highScoreOutdated: false, // 旧バージョンの記録だけがあるとき true
     busy: null,         // 進行中ラベル（例: "ログイン中…"）
     status: null,       // { text, kind: "info"|"success"|"error", link?: {href,label} }
     onChange: null,     // ゲーム側が再描画用に差し込む
@@ -83,12 +96,15 @@
     saveHighScore: saveHighScore,
     postScore: postScore,
     isHighScore: isHighScore,
+    fetchRanking: fetchRanking,
+    setGameVersion: setGameVersion,
     formatPlayTime: formatPlayTime,
     hasExtension: function () { return !!window.nostr; }
   };
   window.TentsucleNostr = api;
   if (!api.enabled) return;
 
+  var gameVersion = null;   // 現行バージョン（ゲーム側が setGameVersion で渡す）
   var signer = null;        // { getPublicKey, signEvent, getRelays? }
   var relays = null;        // { read: [...], write: [...] } ログイン時に解決
   var nosskeyClient = null; // 一度作ったらページが生きている間ずっと保持する
@@ -196,7 +212,8 @@
   // 最初の EOSE から少し待って締めるか、全体のタイムアウトで締める。
   // 戻り値は { events, responded }。responded は EOSE かイベントを返した
   // リレー数で、0 なら「記録なし」ではなく「取得失敗」と区別できる。
-  function queryRelays(urls, filter) {
+  function queryRelays(urls, filter, options) {
+    options = options || {};
     return new Promise(function (resolve) {
       var targets = dedupeUrls(urls, 12);
       if (targets.length === 0) { resolve({ events: [], responded: 0 }); return; }
@@ -208,7 +225,7 @@
       var finished = false;
       var sockets = [];
       var graceTimer = null;
-      var hardTimer = setTimeout(finish, 4500);
+      var hardTimer = setTimeout(finish, options.timeoutMs || 4500);
 
       function finish() {
         if (finished) return;
@@ -229,7 +246,7 @@
         if (remaining <= 0) finish();
       }
       function onEose() {
-        if (!graceTimer) graceTimer = setTimeout(finish, 700);
+        if (!graceTimer) graceTimer = setTimeout(finish, options.graceMs || 700);
         oneDone();
       }
 
@@ -412,6 +429,15 @@
 
   /* ---------- ハイスコア（kind:30078） ---------- */
 
+  function setGameVersion(version) {
+    gameVersion = typeof version === "string" && version ? version : null;
+  }
+  // 現行バージョンの記録かどうか。バージョンが渡されていないときは
+  // 絞り込まない（旧 index.html と組み合わさった場合の互換用）。
+  function isCurrentVersion(data) {
+    return !gameVersion || (data && data.version === gameVersion);
+  }
+
   function fetchHighScore() {
     // 読み取りは解決済みリレーにデフォルトも足して取りこぼしを減らす
     var urls = dedupeUrls(relays.read.concat(config.relays), 12);
@@ -419,7 +445,9 @@
       kinds: [30078],
       authors: [api.session.pubkey],
       "#d": [config.highScoreDTag],
-      limit: 1
+      // limit: 1 だと古い記録しか返さないリレーで最新を取り違えるので、
+      // 少し多めに集めてこちらで最新を選ぶ
+      limit: 20
     }).then(function (result) {
       if (result.responded === 0) {
         throw new Error("リレーから応答がありませんでした");
@@ -437,6 +465,12 @@
         var data;
         try { data = JSON.parse(mine[0].content); } catch (e) { return null; }
         if (!data || typeof data.score !== "number") return null;
+        if (!isCurrentVersion(data)) {
+          // 旧バージョンの記録は現行のハイスコアとしては扱わない。
+          // 次に記録すれば同じ d タグで上書きされる。
+          api.highScoreOutdated = true;
+          return null;
+        }
         return data;
       });
     });
@@ -444,6 +478,7 @@
 
   function refreshHighScore() {
     api.highScoreError = false;
+    api.highScoreOutdated = false;
     return fetchHighScore()
       .then(function (data) {
         api.highScore = data;
@@ -460,6 +495,161 @@
     if (!(score > 0)) return false;
     if (api.highScore === null) return true;
     return score > api.highScore.score;
+  }
+
+
+  /* ---------- ランキング（kind:30078 の収集 + kind:0） ---------- */
+
+  function isHexPubkey(pubkey) {
+    return typeof pubkey === "string" && /^[0-9a-f]{64}$/i.test(pubkey);
+  }
+  function hasHighScoreDTag(event) {
+    return (event.tags || []).some(function (t) {
+      return Array.isArray(t) && t[0] === "d" && t[1] === config.highScoreDTag;
+    });
+  }
+  // pubkey ごとに最新1件だけ残す（kind:30078 / kind:0 はどちらも
+  // 置き換え可能なイベントなので、古いものは superseded として捨てる。
+  // 最新が旧バージョンや壊れた内容なら、その人は載らない）。
+  function latestByPubkey(events) {
+    var byPubkey = {};
+    events.forEach(function (event) {
+      var pubkey = event.pubkey.toLowerCase();
+      var current = byPubkey[pubkey];
+      if (!current || event.created_at > current.created_at ||
+          (event.created_at === current.created_at && event.id > current.id)) {
+        byPubkey[pubkey] = event;
+      }
+    });
+    return byPubkey;
+  }
+  function saneCount(value, max) {
+    return typeof value === "number" && isFinite(value) &&
+      value >= 0 && value <= max ? Math.floor(value) : null;
+  }
+  // ランキングに載せる記録として妥当か確かめて、表示用の形にする。
+  // スコアは自己申告なので偽造自体は防げないが、壊れた値や
+  // 旧バージョン、別ゲームの記録はここで落とす。
+  function parseRankingRecord(event) {
+    var data;
+    try { data = JSON.parse(event.content); } catch (e) { return null; }
+    if (!data || typeof data !== "object") return null;
+    if (data.game !== undefined && data.game !== "tentsucle") return null;
+    if (!isCurrentVersion(data)) return null;
+    var score = saneCount(data.score, 10000000);
+    if (score === null || score <= 0) return null;
+    return {
+      pubkey: event.pubkey.toLowerCase(),
+      score: score,
+      pairs: saneCount(data.pairs, 1000000),
+      maxChain: saneCount(data.maxChain, 100000),
+      level: saneCount(data.level, 100000),
+      playTimeSec: saneCount(data.playTimeSec, 100000000),
+      achievedAt: typeof data.achievedAt === "string" ? data.achievedAt : null,
+      version: typeof data.version === "string" ? data.version : null,
+      createdAt: event.created_at,
+      name: null,
+      picture: null,
+      event: event
+    };
+  }
+
+  // 上位ユーザーの kind:0 を取得して名前とアイコンを付ける。
+  // 取れなくてもランキング自体は表示できる（npub 短縮表示に落とす）ので、
+  // ここでの失敗は握りつぶす。
+  function attachProfiles(entries) {
+    if (entries.length === 0) return Promise.resolve(entries);
+    var wanted = {};
+    entries.forEach(function (entry) { wanted[entry.pubkey] = entry; });
+    return queryRelays(config.relays, {
+      kinds: [0],
+      authors: entries.map(function (entry) { return entry.pubkey; })
+    }, { graceMs: 900, timeoutMs: 5000 }).then(function (result) {
+      var profiles = result.events.filter(function (e) {
+        return e.kind === 0 && isHexPubkey(e.pubkey) &&
+          wanted[e.pubkey.toLowerCase()];
+      });
+      var latest = latestByPubkey(profiles);
+      return Promise.all(Object.keys(latest).map(function (pubkey) {
+        var event = latest[pubkey];
+        return verifyEventId(event).then(function (ok) {
+          if (!ok) return;
+          var data;
+          try { data = JSON.parse(event.content); } catch (e) { return; }
+          if (!data || typeof data !== "object") return;
+          var entry = wanted[pubkey];
+          var name = typeof data.display_name === "string" && data.display_name.trim()
+            ? data.display_name
+            : (typeof data.name === "string" ? data.name : "");
+          name = name.trim().slice(0, 50);
+          if (name) entry.name = name;
+          if (typeof data.picture === "string" &&
+              /^https:\/\//i.test(data.picture) && data.picture.length < 500) {
+            entry.picture = data.picture;
+          }
+        });
+      })).then(function () { return entries; });
+    }).catch(function () { return entries; });
+  }
+
+  // デフォルトリレー群から全員のハイスコアを集めてランキングにする。
+  // ログイン不要。戻り値はスコア降順の配列で、各要素は
+  // { pubkey, npubShort, name, picture, score, pairs, maxChain, level,
+  //   playTimeSec, achievedAt, version, createdAt }。
+  // どのリレーからも応答がなければ reject する（「記録なし」と区別する）。
+  function fetchRanking() {
+    return queryRelays(config.relays, {
+      kinds: [30078],
+      "#d": [config.highScoreDTag],
+      limit: 500
+    }, { graceMs: 1200, timeoutMs: 6000 }).then(function (result) {
+      if (result.responded === 0) {
+        throw new Error("リレーから応答がありませんでした");
+      }
+      var candidates = result.events.filter(function (e) {
+        return e.kind === 30078 && isHexPubkey(e.pubkey) && hasHighScoreDTag(e);
+      });
+      var latest = latestByPubkey(candidates);
+      var entries = [];
+      Object.keys(latest).forEach(function (pubkey) {
+        var entry = parseRankingRecord(latest[pubkey]);
+        if (entry) entries.push(entry);
+      });
+      // リレーが他人の pubkey を騙って偽のスコアを返していないか、
+      // イベント id が内容のハッシュと合うものだけ残す。
+      return Promise.all(entries.map(function (entry) {
+        return verifyEventId(entry.event).then(function (ok) {
+          return ok ? entry : null;
+        });
+      })).then(function (verified) {
+        entries = verified.filter(function (entry) { return !!entry; });
+        entries.sort(function (a, b) {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.createdAt - b.createdAt; // 同点は先に達成した方を上に
+        });
+        var limit = saneCount(config.rankingLimit, 100) || 10;
+        entries = entries.slice(0, limit);
+        return attachProfiles(entries).then(function () {
+          return entries.map(function (entry) {
+            var npub = npubOf(entry.pubkey);
+            return {
+              pubkey: entry.pubkey,
+              npubShort: npub.slice(0, 12) + "…" + npub.slice(-4),
+              name: entry.name,
+              picture: entry.picture,
+              score: entry.score,
+              pairs: entry.pairs,
+              maxChain: entry.maxChain,
+              level: entry.level,
+              playTimeSec: entry.playTimeSec,
+              achievedAt: entry.achievedAt,
+              version: entry.version,
+              createdAt: entry.createdAt
+            };
+          });
+        });
+      });
+    });
   }
 
   /* ---------- 署名手段 ---------- */
@@ -660,6 +850,7 @@
         };
         api.highScore = undefined;
         api.highScoreError = false;
+        api.highScoreOutdated = false;
         api.busy = "リレーを確認中…";
         notify();
         return resolveRelays(pubkey);
@@ -700,6 +891,7 @@
     relays = null;
     api.highScore = undefined;
     api.highScoreError = false;
+    api.highScoreOutdated = false;
     setStatus(null);
     notify();
   }
@@ -776,6 +968,7 @@
       .then(function () {
         api.highScore = record;
         api.highScoreError = false;
+        api.highScoreOutdated = false;
         setStatus("ハイスコアを記録したよ。", "success");
         return true;
       })

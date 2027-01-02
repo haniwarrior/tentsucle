@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="上下左右で合わせて10にする落ちものパズル。ブラウザ版ではNostrでハイスコア記録とスコア投稿ができるよ。" />
+    <meta name="description" content="上下左右で合わせて10にする落ちものパズル。ブラウザ版ではNostrでハイスコア記録・ランキング・スコア投稿ができるよ。" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="テンつくる" />
     <meta property="og:title" content="テンつくる" />
-    <meta property="og:description" content="上下左右で合わせて10にする落ちものパズル。ブラウザ版ではNostrでハイスコア記録とスコア投稿ができるよ。" />
+    <meta property="og:description" content="上下左右で合わせて10にする落ちものパズル。ブラウザ版ではNostrでハイスコア記録・ランキング・スコア投稿ができるよ。" />
     <meta property="og:url" content="https://tentsucle.haniwar.com/" />
     <meta property="og:image" content="https://tentsucle.haniwar.com/assets/icon-512.png" />
     <meta name="twitter:card" content="summary" />
@@ -196,6 +196,9 @@
       .n4 { --c1: #fed7aa; --c2: #fdba74; --tc: #431407; }
       .n6 { --c1: #f97316; --c2: #c2410c; --tc: #ffffff; }
       .n5 { --c1: #fef08a; --c2: #facc15; --tc: #422006; }
+      /* 0 has no complement, so it sits outside the colour families:
+         a desaturated slate that reads as an obstacle at a glance */
+      .n0 { --c1: #4b5068; --c2: #262a3f; --tc: #f1f2fa; }
 
       #popup-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
       .popup {
@@ -336,6 +339,98 @@
       .nostr-status.success { color: #8be9c0; }
       .nostr-status.error { color: #ffb3c2; }
       .nostr-status a { color: #ffd94d; font-weight: 800; }
+
+      /* ---------- ranking modal (browser only, like the Nostr box) ----------
+         The list itself comes from assets/nostr.js (fetchRanking); this
+         page only renders it. In the Space the module is never loaded,
+         so neither the button nor this modal can appear or fetch. */
+      .ranking-note { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+      .ranking-state { margin: 14px 0; text-align: center; color: var(--muted); font-weight: 700; }
+      .ranking-list { list-style: none; margin: 0; padding: 0; }
+      .ranking-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 8px;
+        border-radius: 12px;
+      }
+      .ranking-row + .ranking-row { border-top: 1px solid var(--line); }
+      .ranking-row.is-me { background: var(--accent-soft); border-top-color: transparent; }
+      .ranking-rank {
+        flex: none;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .ranking-row.rank-1 .ranking-rank { background: #ffd94d; border-color: #e3b505; color: #5c4300; }
+      .ranking-row.rank-2 .ranking-rank { background: #e5e7f2; border-color: #b9bdd6; color: #3c4066; }
+      .ranking-row.rank-3 .ranking-rank { background: #f3c39a; border-color: #d99a5b; color: #5f3408; }
+      .ranking-avatar {
+        flex: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+      }
+      .ranking-avatar.placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        color: var(--muted);
+      }
+      .ranking-who { flex: 1; min-width: 0; }
+      .ranking-name {
+        font-weight: 800;
+        font-size: 14.5px;
+        line-height: 1.35;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ranking-you {
+        margin-left: 6px;
+        font-size: 10.5px;
+        font-weight: 800;
+        color: var(--accent-ink);
+        background: var(--accent);
+        border-radius: 999px;
+        padding: 1px 7px;
+        vertical-align: 2px;
+      }
+      .ranking-sub { font-size: 11.5px; color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
+      .ranking-score {
+        flex: none;
+        font-weight: 800;
+        font-size: 17px;
+        font-variant-numeric: tabular-nums;
+      }
+      .ranking-score small { font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 2px; }
+      .ranking-foot { display: flex; justify-content: center; margin-top: 10px; }
+      .ranking-refresh {
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--ink);
+        background: var(--accent-soft);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 7px 18px;
+        cursor: pointer;
+      }
+      .ranking-refresh:disabled { opacity: 0.45; cursor: default; }
+      .ranking-refresh:active { transform: translateY(1px); }
 
       /* Nosskey signing iframe: fixed overlay above everything, shown and
          hidden by the iframe's own visibility messages (assets/nostr.js) */
@@ -709,10 +804,11 @@
           <ul>
             <li>1〜9の数字ペアが落ちてくるよ。<strong>上下左右の隣と合わせて10</strong>になると、その組み合わせの数字が消える。組み合わせが重なったら、関わる数字は全部消えるよ（例: 4の下に6、その右に4なら3つとも消える）。</li>
             <li>着地すると数字はばらばらになって、それぞれ下まで落ちる。消えたあと上から落ちてきて、また10になると<strong>連鎖</strong>！</li>
-            <li>回転は、出てきたときに右側にある数字を中心に回るよ。縦の状態で回る側だけふさがっていたら、ペア全体が反対側へ1マスずれて回る。左右どちらもふさがっていたら、上下が入れ替わる。積み上がるほど、上の方の数字と合わせて10になる数字が出やすくなるよ。</li>
+            <li>レベル35からは「0」も混ざるよ。0はどの数字と並べても10にならないけど、消える数字の上下左右に直接隣り合っていたら一緒に消えるよ。</li>
+            <li>回転は、出てきたときに右側にある数字を中心に回るよ。縦の状態で回る側だけふさがっていたら、ペア全体が反対側へ1マスずれて回る。左右どちらもふさがっていたら、上下が入れ替わる。</li>
             <li>同じ色の系統同士が、合わせて10になる組み合わせだよ。点線の着地先が金色に光ったら、そこに落とすと消える合図。</li>
-            <li>上まで積み上がって新しいペアが出せなくなったら終了。消すほどレベルが上がって落下が速くなるけど、レベル11・21・31…ではいったんレベル5・15・25相当の速さに戻るよ。最高速は、出現してから一番下まで0.1秒。着地してから固定されるまでの猶予は、速くなっても変わらないよ。</li>
-            <li id="howto-nostr" hidden>Nostrでログイン（NIP-07拡張機能かNosskey）すると、ハイスコアをkind:30078に記録したり、ゲームオーバー後にスコアをkind:1で投稿したりできるよ。ログインしていない間は記録されないよ。</li>
+            <li>上まで積み上がって新しいペアが出せなくなったら終了。消すほどレベルが上がって落下が速くなるけど、レベル11・21・31…ではいったんレベル5・15・25相当の速さに戻るよ。最高速は、出現してから一番下まで0.1秒で、レベル70からは最高速のまま固定だよ。</li>
+            <li id="howto-nostr" hidden>Nostrでログイン（NIP-07拡張機能かNosskey）すると、ハイスコアをkind:30078に記録したり、ゲームオーバー後にスコアをkind:1で投稿したりできるよ。ログインしていない間は記録されないよ。みんなのハイスコアランキングはログインしなくても見られて、現行バージョンの記録だけが載るよ（難易度が変わる前の記録は対象外）。</li>
           </ul>
           <div class="pairs-line" aria-label="合わせて10になる組み合わせ">
             <span class="pair-chip"><span class="dot n1">1</span>+<span class="dot n9">9</span></span>
@@ -725,6 +821,19 @@
             キーボード: <kbd>←</kbd><kbd>→</kbd> 移動 / <kbd>↑</kbd>・<kbd>X</kbd> 回転 /
             <kbd>↓</kbd> 速く落とす / <kbd>Space</kbd> 一気に落とす / <kbd>P</kbd> 一時停止
           </p>
+        </section>
+      </div>
+      <div class="modal-backdrop hidden" id="ranking-backdrop">
+        <section class="rules ranking" role="dialog" aria-modal="true" aria-labelledby="ranking-title">
+          <div class="rules-head">
+            <h2 id="ranking-title">ハイスコアランキング</h2>
+            <button type="button" class="rules-close" id="ranking-close">とじる</button>
+          </div>
+          <p class="ranking-note">上位10人まで、現行バージョン（<span id="ranking-version"></span>）の記録だけを表示してるよ。難易度が変わる前の記録は対象外だよ。</p>
+          <div id="ranking-body" aria-live="polite"></div>
+          <div class="ranking-foot">
+            <button type="button" class="ranking-refresh" id="ranking-refresh">再取得</button>
+          </div>
         </section>
       </div>
       <div class="visually-hidden" id="announcer" aria-live="polite"></div>
@@ -771,11 +880,56 @@
     <script>
       (function () {
         "use strict";
-        var GAME_VERSION = "1.0.0";
+        // Recorded with the high score (kind:30078) and shown in the
+        // ranking. Bump this whenever difficulty or scoring changes:
+        // the ranking then shows only records from the current version,
+        // and an older personal record stops counting as the high score
+        // to beat. 1.1.0: zeros from level 35, lock-reset limit 12 -> 6,
+        // complement-bias cut-off, max fall speed pinned from level 70.
+        var GAME_VERSION = "1.1.0";
         var COLS = 8;
         var ROWS = 14;
         var DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // B relative to A: right, below, left, above. B is the right tile at spawn and the rotation pivot; A orbits it.
         var PAIRS_PER_LEVEL = 8;
+        // Zero tiles (difficulty trial): from ZERO_START_LEVEL on, each of
+        // the two tiles in a spawned pair independently becomes a 0 with
+        // probability ZERO_RATE (0.12 = 12% per tile, so about 23% of pairs
+        // contain a 0). A 0 never makes 10 with anything, not even another
+        // 0; it clears only when directly next to a tile that clears.
+        // Set ZERO_RATE to 0 to disable zeros and restore the old game.
+        var ZERO_START_LEVEL = 35;
+        var ZERO_RATE = 0.12;
+        // Lock delay: after landing, a pair stays movable for a fixed
+        // LOCK_DELAY_MS at every level (LOCK_DELAY_SOFT_MS while
+        // soft-dropping). Moving or rotating while grounded restarts
+        // that timer, but only up to LOCK_RESET_LIMIT times per pair
+        // (difficulty trial: lowered from 12 to 6; set it back to 12
+        // to restore the previous limit).
+        var LOCK_DELAY_MS = 450;
+        var LOCK_DELAY_SOFT_MS = 90;
+        var LOCK_RESET_LIMIT = 6;
+        // Complement spawn bias cut-off (difficulty trial): valueWeights()
+        // favours values that make 10 with the tiles near the top of the
+        // stack. Once the level reaches COMPLEMENT_BIAS_CUTOFF_LEVEL or
+        // the play time exceeds COMPLEMENT_BIAS_CUTOFF_TIME_MS, whichever
+        // comes first, that bias turns off and stays off for the rest of
+        // the run (1-9 are then drawn uniformly; the zero roll above is
+        // unaffected). Play time is the accumulated in-game time, so
+        // pausing does not count toward it. Set
+        // COMPLEMENT_BIAS_CUTOFF_ENABLED to false to restore the
+        // always-on bias; the level and time are adjustable here.
+        var COMPLEMENT_BIAS_CUTOFF_ENABLED = true;
+        var COMPLEMENT_BIAS_CUTOFF_LEVEL = 46;
+        var COMPLEMENT_BIAS_CUTOFF_TIME_MS = 15 * 60 * 1000;
+        // Max fall speed pin (difficulty trial): from
+        // MAX_SPEED_START_LEVEL on, the fall interval stays at the
+        // maximum-speed floor (MAX_FALL_INTERVAL_MS per row, so the
+        // 13 rows from spawn to the bottom take 0.1s) and the waveform
+        // easing at levels 71, 81, ... no longer applies. Set
+        // MAX_SPEED_START_LEVEL to Infinity to restore the waveform at
+        // every level; the start level is adjustable here.
+        var MAX_SPEED_START_LEVEL = 70;
+        var MAX_FALL_INTERVAL_MS = 100 / 13;
         var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
         var boardEl = document.getElementById("board");
@@ -794,6 +948,12 @@
         var howtoBackdropEl = document.getElementById("howto-backdrop");
         var howtoCloseEl = document.getElementById("howto-close");
         var howtoReturnFocusEl = null;
+        var rankingBackdropEl = document.getElementById("ranking-backdrop");
+        var rankingBodyEl = document.getElementById("ranking-body");
+        var rankingCloseEl = document.getElementById("ranking-close");
+        var rankingRefreshEl = document.getElementById("ranking-refresh");
+        var rankingReturnFocusEl = null;
+        var rankingLoading = false;
 
         var state = "ready"; // ready | playing | resolving | paused | over
         var grid = [];
@@ -815,6 +975,9 @@
         // paused time does not count.
         var playAccumMs = 0;
         var playStartedAt = null;
+        // Latched once the complement bias cut-off above triggers; reset
+        // by startGame(), never un-latches within a run.
+        var complementBiasOff = false;
         var lastResult = null; // set at game over
         var lastResultSaved = false;
         var lastResultPosted = false;
@@ -831,13 +994,35 @@
         }
         grid = emptyGrid();
 
+        function playTimeMs() {
+          return playAccumMs +
+            (playStartedAt !== null ? performance.now() - playStartedAt : 0);
+        }
+        // Whether the complement spawn bias is still on. Checking it is
+        // also what latches the cut-off: the first check at or past the
+        // level limit, or past the play-time limit, turns the bias off
+        // for the rest of the run. The check runs when a pair is rolled
+        // (one spawn ahead, for the "next" preview), so the pair already
+        // in the preview when a limit is crossed keeps the old draw.
+        function complementBiasActive() {
+          if (!COMPLEMENT_BIAS_CUTOFF_ENABLED) return true;
+          if (!complementBiasOff &&
+              (level() >= COMPLEMENT_BIAS_CUTOFF_LEVEL ||
+               playTimeMs() > COMPLEMENT_BIAS_CUTOFF_TIME_MS)) {
+            complementBiasOff = true;
+          }
+          return !complementBiasOff;
+        }
+
         // Spawn weights for values 1..9. The higher the stack, the more the
         // draw favours values that make 10 with the tiles piled near the top
         // (lots of 9s up there -> 1s come more often), so a tall stack stays
         // clearable. Near the bottom the draw is uniform; the bias ramps in
         // as the stack grows past 3 rows and reaches full strength at 10.
+        // After the cut-off above, the draw stays uniform at any height.
         function valueWeights() {
           var weights = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+          if (!complementBiasActive()) return weights;
           if (settled.length === 0) return weights;
           var topRow = ROWS;
           var columnTop = {};
@@ -851,6 +1036,9 @@
           // rows; higher tiles and exposed column tops count for more.
           var score = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
           settled.forEach(function (t) {
+            // Zeros still count toward the stack height above, but they
+            // have no complement to favour, so they add no spawn bias.
+            if (t.value === 0) return;
             var depth = t.r - topRow;
             if (depth > 5) return;
             var prominence = 1 - 0.12 * depth;
@@ -879,9 +1067,20 @@
           }
           return 9;
         }
+        function randomTileValue(weights) {
+          // The zero roll replaces the weighted 1-9 draw, so the
+          // complement bias among non-zero tiles is unchanged. The pair
+          // is rolled when it becomes the "next" preview, one spawn
+          // ahead, so a 0 first shows up in the preview at level 35.
+          var rate = Math.min(1, Math.max(0, ZERO_RATE));
+          if (rate > 0 && level() >= ZERO_START_LEVEL && Math.random() < rate) {
+            return 0;
+          }
+          return randomValue(weights);
+        }
         function randomPair() {
           var weights = valueWeights();
-          return [randomValue(weights), randomValue(weights)];
+          return [randomTileValue(weights), randomTileValue(weights)];
         }
         function level() { return 1 + Math.floor(pairsCleared / PAIRS_PER_LEVEL); }
         // Fall speed, as an effective "speed level" rather than the level
@@ -891,9 +1090,12 @@
         // 1.5 speed levels per level, so by the end of a cycle it is faster
         // than the next cycle's reset point and the drop is a real breather,
         // while the reset point itself keeps rising. The interval shrinks
-        // 15% per speed level from 760ms, floored at 100/13 ms: 13 steps
-        // from spawn (row 0) to the bottom (row 13) then take 0.1s, the
-        // maximum speed. Lock delay after landing is separate and unchanged.
+        // 15% per speed level from 760ms, floored at MAX_FALL_INTERVAL_MS
+        // (100/13 ms): 13 steps from spawn (row 0) to the bottom (row 13)
+        // then take 0.1s, the maximum speed. From MAX_SPEED_START_LEVEL
+        // on, the waveform is bypassed entirely and the interval stays
+        // pinned at that floor, so the easing at levels 71, 81, ... never
+        // happens. Lock delay after landing is separate (LOCK_DELAY_MS).
         function speedLevel(lv) {
           if (lv <= 10) return lv;
           var cycle = Math.floor((lv - 11) / 10);
@@ -901,9 +1103,9 @@
           return 5 + cycle * 10 + within * 1.5;
         }
         function fallInterval() {
-          return Math.max(100 / 13, 760 * Math.pow(0.85, speedLevel(level()) - 1));
+          if (level() >= MAX_SPEED_START_LEVEL) return MAX_FALL_INTERVAL_MS;
+          return Math.max(MAX_FALL_INTERVAL_MS, 760 * Math.pow(0.85, speedLevel(level()) - 1));
         }
-
         function later(ms, fn) {
           var gen = generation;
           setTimeout(function () { if (gen === generation) fn(); }, reducedMotion ? Math.min(ms, 60) : ms);
@@ -972,6 +1174,47 @@
         var ghostEls = [];
         function syncGhost() {
           var ghosts = state === "playing" ? ghostPositions() : [];
+          // Will each landing spot clear on landing? Judge the whole
+          // landing picture at once (settled tiles plus both landing
+          // spots), mirroring findClears: a tile in a pair summing to 10
+          // clears, and a 0 clears when directly next to such a tile —
+          // whether that tile is settled or the partner's landing spot.
+          var landing = {};
+          for (var r = 0; r < ROWS; r++) {
+            for (var c = 0; c < COLS; c++) {
+              if (grid[r][c]) landing[r + "," + c] = grid[r][c].value;
+            }
+          }
+          ghosts.forEach(function (g) { landing[g.r + "," + g.c] = g.value; });
+          var clearing = {};
+          Object.keys(landing).forEach(function (key) {
+            var parts = key.split(",");
+            var lr = Number(parts[0]);
+            var lc = Number(parts[1]);
+            // right and below neighbours cover every adjacent pair once
+            [[0, 1], [1, 0]].forEach(function (d) {
+              var nKey = (lr + d[0]) + "," + (lc + d[1]);
+              if (landing[nKey] === undefined) return;
+              if (landing[key] !== 0 && landing[nKey] !== 0 &&
+                  landing[key] + landing[nKey] === 10) {
+                clearing[key] = true;
+                clearing[nKey] = true;
+              }
+            });
+          });
+          // zeroes next to a pair-clearing tile, from the snapshot above
+          Object.keys(clearing).forEach(function (key) {
+            var parts = key.split(",");
+            var lr = Number(parts[0]);
+            var lc = Number(parts[1]);
+            [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
+              var nKey = (lr + d[0]) + "," + (lc + d[1]);
+              if (landing[nKey] === 0) clearing[nKey] = true;
+            });
+          });
+          ghosts.forEach(function (g) {
+            g.willClear = !!clearing[g.r + "," + g.c];
+          });
           // hide ghost tiles that already sit at their landing spot
           ghosts = ghosts.filter(function (g) {
             return !(active && ((g.r === active.a.r && g.c === active.a.c) ||
@@ -990,22 +1233,7 @@
             var inner = el.firstChild;
             inner.className = "tile-inner n" + g.value;
             inner.textContent = String(g.value);
-            // will this landing spot clear? check neighbours in all four
-            // directions, both settled tiles and the partner's landing spot
-            var willClear = false;
-            [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
-              var nr = g.r + d[0];
-              var nc = g.c + d[1];
-              if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
-              var neighbour = grid[nr][nc];
-              if (neighbour && neighbour.value + g.value === 10) willClear = true;
-              ghosts.forEach(function (other) {
-                if (other !== g && other.r === nr && other.c === nc && other.value + g.value === 10) {
-                  willClear = true;
-                }
-              });
-            });
-            el.classList.toggle("will-clear", willClear);
+            el.classList.toggle("will-clear", !!g.willClear);
           });
         }
 
@@ -1044,6 +1272,12 @@
         function attachNostr() {
           if (nostr || !window.TentsucleNostr || !window.TentsucleNostr.enabled) return;
           nostr = window.TentsucleNostr;
+          // The module excludes records from older game versions from
+          // the ranking and from the personal high score. Guarded so an
+          // older nostr.js (without ranking support) still attaches.
+          if (typeof nostr.setGameVersion === "function") {
+            nostr.setGameVersion(GAME_VERSION);
+          }
           // Re-render the visible overlay whenever login / fetch / send
           // state changes. No getPublicKey or network happens here:
           // everything starts from a button press.
@@ -1084,6 +1318,15 @@
           return html + "</div>";
         }
 
+        function nostrRankingButtonHtml() {
+          // Only when the loaded module can actually fetch the ranking;
+          // with an older nostr.js the button simply does not appear.
+          if (typeof nostr.fetchRanking !== "function") return "";
+          return '<div class="nostr-btns">' +
+            '<button type="button" class="nostr-btn" id="nostr-ranking">' +
+            "ランキングを見る</button></div>";
+        }
+
         function nostrLoginHtml(note) {
           var disabled = nostr.busy ? " disabled" : "";
           return '<div class="nostr-box">' +
@@ -1095,6 +1338,7 @@
             ">Nosskeyでログイン</button>" +
             "</div>" +
             '<div class="nostr-note">' + note + "</div>" +
+            nostrRankingButtonHtml() +
             nostrStatusHtml() +
             "</div>";
         }
@@ -1124,7 +1368,11 @@
                 '<button type="button" class="nostr-link-btn" id="nostr-refetch"' +
                 disabled + ">再取得</button></div>";
             } else if (nostr.highScore === null) {
-              html += '<div class="nostr-line">ハイスコアはまだ記録されていないよ</div>';
+              html += '<div class="nostr-line">' +
+                (nostr.highScoreOutdated
+                  ? "旧バージョンのハイスコアは対象外だよ。新しい記録を作ろう"
+                  : "ハイスコアはまだ記録されていないよ") +
+                "</div>";
             }
           } else if (kind === "over" && lastResult) {
             var isHigh = nostr.isHighScore(lastResult.score);
@@ -1149,6 +1397,7 @@
             }
             html += "</div>";
           }
+          html += nostrRankingButtonHtml();
           html += nostrAccountHtml();
           html += nostrStatusHtml();
           html += "</div>";
@@ -1165,6 +1414,9 @@
           on("nostr-login-nosskey", function () { nostr.login("nosskey"); });
           on("nostr-logout", function () { nostr.logout(); });
           on("nostr-refetch", function () { nostr.refetchHighScore(); });
+          on("nostr-ranking", function () {
+            openRanking(document.getElementById("nostr-ranking"));
+          });
           on("nostr-save", function () {
             nostr.saveHighScore(lastResult).then(function (ok) {
               if (ok) {
@@ -1259,6 +1511,138 @@
           howtoReturnFocusEl = null;
         }
 
+
+        /* ---------- ranking modal (browser only) ----------
+           Rendering only: collecting kind:30078 records and kind:0
+           profiles, excluding older game versions, and sorting all
+           happen in assets/nostr.js (fetchRanking). Without that module
+           (the Space) there is no button to open this and no fetching. */
+        function rankingOpen() {
+          return !rankingBackdropEl.classList.contains("hidden");
+        }
+        function openRanking(openerEl) {
+          if (!nostrEnabled() || typeof nostr.fetchRanking !== "function") return;
+          rankingReturnFocusEl = openerEl || null;
+          rankingBackdropEl.classList.remove("hidden");
+          document.body.classList.add("modal-open");
+          rankingCloseEl.focus();
+          loadRanking();
+        }
+        function closeRanking() {
+          if (!rankingOpen()) return;
+          rankingBackdropEl.classList.add("hidden");
+          document.body.classList.remove("modal-open");
+          if (rankingReturnFocusEl && document.contains(rankingReturnFocusEl)) {
+            rankingReturnFocusEl.focus();
+          }
+          rankingReturnFocusEl = null;
+        }
+        function rankingStateHtml(text) {
+          rankingBodyEl.innerHTML = "";
+          var el = document.createElement("p");
+          el.className = "ranking-state";
+          el.textContent = text;
+          rankingBodyEl.appendChild(el);
+        }
+        function loadRanking() {
+          if (rankingLoading || !nostrEnabled() ||
+              typeof nostr.fetchRanking !== "function") return;
+          rankingLoading = true;
+          rankingRefreshEl.disabled = true;
+          rankingStateHtml("ランキングを取得中…");
+          nostr.fetchRanking().then(function (entries) {
+            renderRanking(entries || []);
+          }).catch(function () {
+            rankingStateHtml("ランキングを取得できなかった。再取得を試してみてね。");
+          }).then(function () {
+            rankingLoading = false;
+            rankingRefreshEl.disabled = false;
+          });
+        }
+        function renderRanking(entries) {
+          rankingBodyEl.innerHTML = "";
+          if (entries.length === 0) {
+            rankingStateHtml("まだ記録がないよ。最初の記録を作ろう！");
+            return;
+          }
+          var list = document.createElement("ol");
+          list.className = "ranking-list";
+          entries.forEach(function (entry, i) {
+            var isMe = !!(nostr.session && entry.pubkey === nostr.session.pubkey);
+            var row = document.createElement("li");
+            row.className = "ranking-row rank-" + (i + 1) + (isMe ? " is-me" : "");
+
+            var rank = document.createElement("span");
+            rank.className = "ranking-rank";
+            rank.textContent = String(i + 1);
+            row.appendChild(rank);
+
+            if (entry.picture) {
+              var img = document.createElement("img");
+              img.className = "ranking-avatar";
+              img.alt = "";
+              img.loading = "lazy";
+              img.referrerPolicy = "no-referrer";
+              img.addEventListener("error", function () {
+                img.replaceWith(rankingAvatarPlaceholder(entry));
+              });
+              img.src = entry.picture;
+              row.appendChild(img);
+            } else {
+              row.appendChild(rankingAvatarPlaceholder(entry));
+            }
+
+            var who = document.createElement("div");
+            who.className = "ranking-who";
+            var name = document.createElement("div");
+            name.className = "ranking-name";
+            // Names come from other people's kind:0: textContent only.
+            name.textContent = entry.name || entry.npubShort || "";
+            if (isMe) {
+              var you = document.createElement("span");
+              you.className = "ranking-you";
+              you.textContent = "あなた";
+              name.appendChild(you);
+            }
+            who.appendChild(name);
+            var subParts = [];
+            if (entry.level !== null && entry.level !== undefined) {
+              subParts.push("レベル " + entry.level);
+            }
+            if (entry.pairs !== null && entry.pairs !== undefined) {
+              subParts.push(entry.pairs + "組");
+            }
+            if (entry.maxChain !== null && entry.maxChain !== undefined) {
+              subParts.push("最大" + entry.maxChain + "連鎖");
+            }
+            if (subParts.length) {
+              var sub = document.createElement("div");
+              sub.className = "ranking-sub";
+              sub.textContent = subParts.join(" ・ ");
+              who.appendChild(sub);
+            }
+            row.appendChild(who);
+
+            var scoreEl2 = document.createElement("div");
+            scoreEl2.className = "ranking-score";
+            scoreEl2.textContent = entry.score.toLocaleString("ja-JP");
+            var unit = document.createElement("small");
+            unit.textContent = "点";
+            scoreEl2.appendChild(unit);
+            row.appendChild(scoreEl2);
+
+            list.appendChild(row);
+          });
+          rankingBodyEl.appendChild(list);
+        }
+        function rankingAvatarPlaceholder(entry) {
+          var el = document.createElement("span");
+          el.className = "ranking-avatar placeholder";
+          el.setAttribute("aria-hidden", "true");
+          el.textContent = entry.name ? entry.name.slice(0, 1) : "?";
+          return el;
+        }
+
         /* ---------- game logic ---------- */
         function canPlace(ar, ac, dir) {
           var br = ar + DIRS[dir][0];
@@ -1278,7 +1662,7 @@
         }
         function afterPlayerMove() {
           if (grounded()) {
-            if (lockResets < 12) {
+            if (lockResets < LOCK_RESET_LIMIT) {
               groundedSince = performance.now();
               lockResets++;
             }
@@ -1409,7 +1793,10 @@
                 r + 1 < ROWS ? grid[r + 1][c] : null
               ];
               neighbours.forEach(function (other) {
-                if (other && tile.value + other.value === 10) {
+                // Zeros never pair up (0 + 0 is not 10, and there is no
+                // 10 tile); they are handled below.
+                if (other && tile.value !== 0 && other.value !== 0 &&
+                    tile.value + other.value === 10) {
                   pairCount++;
                   markedById[tile.id] = tile;
                   markedById[other.id] = other;
@@ -1418,6 +1805,22 @@
             }
           }
           var marked = Object.keys(markedById).map(function (id) { return markedById[id]; });
+          // A zero clears only when directly next to a tile clearing as
+          // part of a pair. Snapshot the pair tiles first: a zero that
+          // clears this way does not drag along zeroes next to itself,
+          // though those may still clear in a later chain step.
+          marked.slice().forEach(function (tile) {
+            [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) {
+              var nr = tile.r + d[0];
+              var nc = tile.c + d[1];
+              if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
+              var neighbour = grid[nr][nc];
+              if (neighbour && neighbour.value === 0 && !markedById[neighbour.id]) {
+                markedById[neighbour.id] = neighbour;
+                marked.push(neighbour);
+              }
+            });
+          });
           return { tiles: marked, pairCount: pairCount };
         }
 
@@ -1446,13 +1849,24 @@
           }
           if (level() > levelBefore) {
             // Levels 11, 21, 31... ease the fall speed back a step instead
-            // of raising it, so say so rather than "faster".
-            var eased = speedLevel(level()) < speedLevel(levelBefore);
+            // of raising it, so say so rather than "faster". Once the max
+            // speed pin starts, there is no easing to announce.
+            var eased = level() < MAX_SPEED_START_LEVEL &&
+              speedLevel(level()) < speedLevel(levelBefore);
+            var zeroStarts = ZERO_RATE > 0 &&
+              levelBefore < ZERO_START_LEVEL && level() >= ZERO_START_LEVEL;
             later(450, function () {
-              popup("レベル " + level() + "！", true);
+              popup(
+                zeroStarts
+                  ? "レベル " + level() + "！0が登場"
+                  : "レベル " + level() + "！",
+                true
+              );
               announce(
                 "レベル" + level() + "になった。" +
-                (eased ? "落下速度が少し戻るよ。" : "落下が速くなるよ。")
+                (zeroStarts
+                  ? "0が登場するよ。消える数字に隣り合う0は一緒に消えるよ。"
+                  : eased ? "落下速度が少し戻るよ。" : "落下が速くなるよ。")
               );
             });
           }
@@ -1526,6 +1940,7 @@
           pendingPause = false;
           playAccumMs = 0;
           playStartedAt = performance.now();
+          complementBiasOff = false;
           lastResult = null;
           lastResultSaved = false;
           lastResultPosted = false;
@@ -1581,11 +1996,12 @@
                 if (softDrop && natural > 38) { score += 1; updateHud(); }
                 nextFallAt += interval;
               } else {
-                // Landed: the lock delay (450ms, 90ms while soft-dropping)
-                // does not shrink with fall speed.
+                // Landed: the lock delay is the fixed LOCK_DELAY_MS
+                // (450ms at every level), or LOCK_DELAY_SOFT_MS while
+                // soft-dropping.
                 if (groundedSince === null) {
                   groundedSince = now;
-                } else if (now - groundedSince >= (softDrop ? 90 : 450)) {
+                } else if (now - groundedSince >= (softDrop ? LOCK_DELAY_SOFT_MS : LOCK_DELAY_MS)) {
                   lockPair();
                 }
                 break;
@@ -1614,6 +2030,10 @@
           var key = e.key;
           if (howtoOpen()) {
             if (key === "Escape") closeHowto();
+            return;
+          }
+          if (rankingOpen()) {
+            if (key === "Escape") closeRanking();
             return;
           }
           if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].indexOf(key) !== -1) {
@@ -1681,6 +2101,12 @@
         bindHold(document.getElementById("btn-drop"), function () { hardDrop(); }, false);
 
         howtoCloseEl.addEventListener("click", closeHowto);
+        rankingCloseEl.addEventListener("click", closeRanking);
+        rankingRefreshEl.addEventListener("click", loadRanking);
+        rankingBackdropEl.addEventListener("click", function (e) {
+          if (e.target === rankingBackdropEl) closeRanking();
+        });
+        document.getElementById("ranking-version").textContent = "v" + GAME_VERSION;
         howtoBackdropEl.addEventListener("click", function (e) {
           if (e.target === howtoBackdropEl) closeHowto();
         });

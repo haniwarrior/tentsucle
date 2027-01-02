@@ -6,7 +6,10 @@
  * allowedHosts のドメインをブラウザで直接開いたときにだけ Nostr 関連 UI が出る。
  * Muse の Space は iframe 埋め込みとは限らないため、ドメイン判定で無効化する。
  * iframe 埋め込みでも enabled の値によらず無効になる。
- * URL パラメータ ?nostr=1 / ?nostr=0 で一時的に上書きできる（逃げ道）。
+ * URL パラメータ ?nostr=0 で一時的に無効化できる（有効化の上書きはない）。
+ * このファイルと nostr.js は Muse の Space 版には同梱しないこと
+ * （Space のバンドルに外部ストレージ連携コードがあると公開できない）。
+ * 公開版リポジトリの assets/ にだけ置く。
  */
 window.TENTSUCLE_NOSTR = {
   // Nostr 対応そのものの有効・無効
@@ -32,6 +35,9 @@ window.TENTSUCLE_NOSTR = {
 
   // ハイスコア（kind:30078）の d タグ
   highScoreDTag: "tentsucle:highscore",
+
+  // ランキングに表示する人数（上位何人まで）
+  rankingLimit: 10,
 
   // スコア投稿（kind:1）に入れる URL とハッシュタグ
   siteUrl: "https://tentsucle.haniwar.com",
